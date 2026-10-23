@@ -381,7 +381,8 @@
   .modal-body .field { margin-bottom: .8rem; }
   .modal-foot { display: flex; justify-content: flex-end; gap: .5rem; padding: .9rem 1.2rem; border-top: 1px solid var(--line); }
   .token-show { font-family: ui-monospace, Consolas, monospace; font-size: .85rem; background: #f6f8fb; border: 1px solid var(--line);
-                border-radius: 8px; padding: .7rem .8rem; word-break: break-all; margin: .6rem 0; }
+                border-radius: 8px; padding: .7rem .8rem; word-break: break-all; margin: .6rem 0;
+                user-select: all; cursor: text; }
 
   /* ── Tabelas simples / switches ────────────────────────────── */
   .tbl { width: 100%; border-collapse: collapse; font-size: .85rem; }
@@ -1866,12 +1867,19 @@ async function criarToken(btn) {
   await enviarJSON('/api/tokens', 'POST', { nome }, btn, data => {
     abrirModal('Token criado', `
       <div class="info-box" style="margin-bottom:.4rem">${ic('alert')}<span>Copie agora e guarde no ERP. <strong>Por segurança, ele não será mostrado de novo.</strong></span></div>
-      <div class="token-show" id="tk-valor">${esc(data.token)}</div>
+      <div class="token-show" id="tk-valor" title="Clique para selecionar" onclick="selecionarTexto(this)">${esc(data.token)}</div>
       <p class="hint">Envie em cada chamada: <code>Authorization: Bearer ${esc(data.prefixo)}…</code></p>`,
       `<button class="btn btn-secondary" onclick="fecharModal()">Fechar</button>
-       <button class="btn btn-primary" onclick="copyText(document.getElementById('tk-valor').textContent)">${ic('copy', 'ic-sm')}Copiar token</button>`);
+       <button class="btn btn-primary" onclick="copiarToken()">${ic('copy', 'ic-sm')}Copiar token</button>`);
     carregarAcesso();
   });
+}
+
+async function copiarToken() {
+  const el = document.getElementById('tk-valor');
+  if (!el) return;
+  const ok = await copyText(el.textContent);
+  if (!ok) selecionarTexto(el);
 }
 
 async function revogarToken(id, btn) {
@@ -2585,8 +2593,44 @@ function maskCEP(el) {
   el.value = v;
 }
 
-function copyText(text) {
-  navigator.clipboard.writeText(text).then(() => showToast('Copiado!'));
+// navigator.clipboard só existe em HTTPS/localhost; no servidor em http:// usa a cópia por seleção
+async function copyText(text) {
+  text = String(text ?? '').trim();
+  if (!text) return;
+  if (navigator.clipboard && window.isSecureContext) {
+    try {
+      await navigator.clipboard.writeText(text);
+      showToast('Copiado!', 'success');
+      return;
+    } catch { /* cai na cópia por seleção */ }
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.cssText = 'position:fixed;top:0;left:0;width:1px;height:1px;opacity:0;';
+  // dentro do modal aberto, para o foco não sair dele
+  (document.querySelector('#modal:not([hidden]) .modal') || document.body).appendChild(ta);
+  ta.focus();
+  ta.select();
+  ta.setSelectionRange(0, text.length);
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { ok = false; }
+  ta.remove();
+  if (ok) {
+    showToast('Copiado!', 'success');
+  } else {
+    showToast('Não foi possível copiar automaticamente. O texto ficou selecionado: use Ctrl+C.', 'error');
+  }
+  return ok;
+}
+
+// Seleciona o conteúdo de um elemento (para o usuário copiar com Ctrl+C se precisar)
+function selecionarTexto(el) {
+  const r = document.createRange();
+  r.selectNodeContents(el);
+  const sel = window.getSelection();
+  sel.removeAllRanges();
+  sel.addRange(r);
 }
 
 let _toastTimer = null;
