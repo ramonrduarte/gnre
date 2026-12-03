@@ -144,15 +144,47 @@ def autorizar(request: Request) -> tuple[dict | None, str | None]:
 
 
 def criar_admin_inicial() -> None:
-    """Cria o administrador a partir de GNRE_ADMIN_LOGIN/GNRE_ADMIN_SENHA quando não há usuários."""
+    """
+    Cria o administrador a partir de GNRE_ADMIN_LOGIN/GNRE_ADMIN_SENHA quando não há usuários.
+
+    Recuperação de acesso: com GNRE_ADMIN_REDEFINIR=1, o usuário GNRE_ADMIN_LOGIN passa a ter a
+    senha GNRE_ADMIN_SENHA, fica ativo e administrador (é criado se não existir), e as sessões
+    dele são encerradas. Depois de entrar, apague as três variáveis no Portainer.
+    """
     login, senha = os.getenv("GNRE_ADMIN_LOGIN"), os.getenv("GNRE_ADMIN_SENHA")
-    if not (login and senha):
-        return
+    redefinir = os.getenv("GNRE_ADMIN_REDEFINIR") == "1"
     db = SessionLocal()
     try:
-        if db.query(Usuario).count() == 0:
-            db.add(Usuario(nome="Administrador", login=login.strip().lower(), senha_hash=hash_senha(senha), perfil="admin"))
+        logins = [u.login for u in db.query(Usuario).order_by(Usuario.id).all()]
+        print(f"[acesso] usuários cadastrados: {', '.join(logins) or '(nenhum)'}", flush=True)
+        if not (login and senha):
+            if redefinir:
+                print("[acesso] GNRE_ADMIN_REDEFINIR=1 sem GNRE_ADMIN_LOGIN/GNRE_ADMIN_SENHA: nada feito", flush=True)
+            return
+        login = login.strip().lower()
+        if not logins:
+            db.add(Usuario(nome="Administrador", login=login, senha_hash=hash_senha(senha), perfil="admin"))
             db.commit()
+            print(f"[acesso] administrador '{login}' criado", flush=True)
+            return
+        if not redefinir:
+            return
+        if len(senha) < 8:
+            print("[acesso] GNRE_ADMIN_SENHA precisa de ao menos 8 caracteres: senha não redefinida", flush=True)
+            return
+        u = db.query(Usuario).filter(Usuario.login == login).first()
+        if u is None:
+            u = Usuario(nome="Administrador", login=login, senha_hash=hash_senha(senha), perfil="admin")
+            db.add(u)
+            acao = "criado"
+        else:
+            u.senha_hash = hash_senha(senha)
+            u.ativo = True
+            u.perfil = "admin"
+            db.query(Sessao).filter(Sessao.usuario_id == u.id).delete()
+            acao = "com senha redefinida"
+        db.commit()
+        print(f"[acesso] administrador '{login}' {acao}. Apague GNRE_ADMIN_SENHA e GNRE_ADMIN_REDEFINIR no Portainer.", flush=True)
     finally:
         db.close()
 

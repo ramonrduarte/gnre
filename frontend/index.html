@@ -132,6 +132,7 @@
   .grid-2 { grid-template-columns: 1fr 1fr; }
   .full { grid-column: 1 / -1; }
   .field { display: flex; flex-direction: column; gap: .3rem; }
+  .field[hidden] { display: none; }
   label { font-size: .8rem; font-weight: 600; color: #334155; }
   label .req { color: var(--bad); }
   input, select, textarea {

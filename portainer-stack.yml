@@ -51,6 +51,10 @@ services:
       # Sem estas variáveis, o primeiro acesso à tela pede para criar o admin.
       GNRE_ADMIN_LOGIN: ${GNRE_ADMIN_LOGIN:-}
       GNRE_ADMIN_SENHA: ${GNRE_ADMIN_SENHA:-}
+      # Esqueceu a senha? GNRE_ADMIN_REDEFINIR=1 + GNRE_ADMIN_LOGIN + GNRE_ADMIN_SENHA e
+      # "Pull and redeploy": o usuário fica admin com essa senha. Depois apague as variáveis.
+      # O log do container mostra os usuários cadastrados ("[acesso] usuários cadastrados").
+      GNRE_ADMIN_REDEFINIR: ${GNRE_ADMIN_REDEFINIR:-}
 
       # ── Servidor ───────────────────────────────────────────────────────────
       HOST: "0.0.0.0"
