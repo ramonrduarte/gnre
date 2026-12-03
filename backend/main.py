@@ -130,6 +130,7 @@ async def status():
         "status": "ok",
         "versao": "1.1.0",
         "ambiente": "producao" if os.getenv("GNRE_AMBIENTE") == "1" else "homologacao",
+        "ambiente_dua_es": "producao" if os.getenv("DUA_ES_AMBIENTE", "1") == "1" else "homologacao",
         "certificado_global_configurado": bool(os.getenv("CERT_PATH") and os.getenv("KEY_PATH")),
     }
 
@@ -210,9 +211,9 @@ async def listar_guias(
     """
     from sqlalchemy import or_
     from database import Guia
-    from guia_store import para_item
+    from guia_store import para_item, filtro_ambiente
 
-    q = db.query(Guia).filter(Guia.ambiente == os.getenv("GNRE_AMBIENTE", "2"))
+    q = db.query(Guia).filter(filtro_ambiente())
     if busca:
         b = busca.strip()
         dig = "".join(c for c in b if c.isdigit())

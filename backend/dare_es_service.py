@@ -31,7 +31,9 @@ logger = logging.getLogger(__name__)
 _NS_DUAE   = "http://www.sefaz.es.gov.br/duae"
 _NS_SOAP12 = "http://www.w3.org/2003/05/soap-envelope"
 
-_TP_AMB = os.getenv("GNRE_AMBIENTE", "2")  # 2=homolog, 1=prod (compartilha com GNRE)
+# Separado do GNRE_AMBIENTE: a SEFAZ-ES informou (23/10/2026) que a homologação do WsDua
+# não está disponível e que não há credenciamento — apontar só para produção.
+_TP_AMB = os.getenv("DUA_ES_AMBIENTE", "1")  # 1=prod, 2=homolog
 _CERT   = os.getenv("CERT_PATH", "")
 _KEY    = os.getenv("KEY_PATH", "")
 

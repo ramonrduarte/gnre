@@ -22,6 +22,24 @@ def _ambiente() -> str:
     return os.getenv("GNRE_AMBIENTE", "2")
 
 
+def ambiente_dua_es() -> str:
+    """O DUA-e ES só tem produção (a SEFAZ-ES desativou a homologação), por isso o padrão é 1."""
+    return os.getenv("DUA_ES_AMBIENTE", "1")
+
+
+def ambiente_do_tipo(tipo: str | None) -> str:
+    return ambiente_dua_es() if tipo == "DUA-ES" else _ambiente()
+
+
+def filtro_ambiente():
+    """Guias do ambiente atual: DUA-ES pelo ambiente do ES, as demais pelo GNRE_AMBIENTE."""
+    from sqlalchemy import and_, or_
+    return or_(
+        and_(Guia.tipo == "DUA-ES", Guia.ambiente == ambiente_dua_es()),
+        and_(Guia.tipo != "DUA-ES", Guia.ambiente == _ambiente()),
+    )
+
+
 def _parse_venc(s: str | None) -> date | None:
     if not s:
         return None
@@ -76,7 +94,7 @@ def guias_ativas_da_nfe(db: Session, chave_nfe: str | None) -> list[Guia]:
     hoje = date.today()
     return [
         g for g in db.query(Guia)
-        .filter(Guia.chave_nfe == chave_nfe, Guia.ambiente == _ambiente(), Guia.status.in_(_STATUS_ATIVOS))
+        .filter(Guia.chave_nfe == chave_nfe, filtro_ambiente(), Guia.status.in_(_STATUS_ATIVOS))
         .order_by(Guia.id)
         .all()
         if g.vencimento is None or g.vencimento >= hoje
@@ -89,7 +107,7 @@ def salvar_resultado(db: Session, dados: NFeDados, resultado: ResultadoGuias) ->
     novas: list[GuiaGerada] = []
     for gg in resultado.guias:
         g = Guia(
-            ambiente=_ambiente(),
+            ambiente=ambiente_do_tipo(gg.tipo),
             chave_nfe=dados.chave_nfe,
             n_nf=dados.n_nf,
             serie=dados.serie,

@@ -33,6 +33,10 @@ services:
       # IMPORTANTE: defina GNRE_AMBIENTE=1 nas variáveis de ambiente do Portainer
       GNRE_AMBIENTE: ${GNRE_AMBIENTE:-1}
 
+      # ── ES DUA-e ───────────────────────────────────────────────────────────
+      # Independente do GNRE. A SEFAZ-ES não tem homologação: manter 1 (produção).
+      DUA_ES_AMBIENTE: ${DUA_ES_AMBIENTE:-1}
+
       # ── SP DARE-ICMS ───────────────────────────────────────────────────────
       SP_DARE_CODIGO_DIFAL: ${SP_DARE_CODIGO_DIFAL:-064-2}
       SP_PLAYWRIGHT_TIMEOUT: ${SP_PLAYWRIGHT_TIMEOUT:-30}

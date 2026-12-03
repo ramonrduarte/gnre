@@ -13,6 +13,7 @@ services:
     environment:
       DATABASE_URL: postgresql://gnre:gnre@db:5432/gnre
       GNRE_AMBIENTE: "2"
+      DUA_ES_AMBIENTE: "1"   # ES só tem produção
       SP_DARE_CODIGO_DIFAL: "064-2"
       SP_PLAYWRIGHT_TIMEOUT: "30"
       HOST: "0.0.0.0"

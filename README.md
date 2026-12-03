@@ -45,6 +45,7 @@ CREATE DATABASE gnre_db OWNER gnre_user;
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `PORT` | `8000` | Porta da aplicação |
+| `DUA_ES_AMBIENTE` | `1` | Ambiente do DUA-e ES, separado do GNRE. A SEFAZ-ES não tem homologação e não exige credenciamento (resposta de 23/10/2026): manter `1`. As guias do ES são sempre reais |
 | `SP_DARE_CODIGO_DIFAL` | `064-2` | Código de receita DARE para DIFAL no portal SP |
 | `SP_PLAYWRIGHT_TIMEOUT` | `30` | Timeout (segundos) para automação do portal SP |
 | `CERT_PATH` | _(vazio)_ | Caminho do cert.pem global (use o cadastro por empresa via UI) |
