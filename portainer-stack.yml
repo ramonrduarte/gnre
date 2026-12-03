@@ -13,6 +13,12 @@
 #   DATABASE_URL   = postgresql://gnre_user:senha_forte@<nome-container-postgres>:5432/gnre_db
 #   GNRE_AMBIENTE  = 2   (homologação) ou 1 (produção)
 #   PORT           = 8000
+#   DOMAIN         = guias.adrofecha.com.br
+#
+# Acesso: só pelo Traefik (HTTPS / Let's Encrypt), e só da rede da loja (192.168.0.0/24).
+# Não há porta publicada no servidor: o certificado A1 da empresa fica no volume, então o
+# sistema não deve ficar acessível por http://IP:porta nem pela internet.
+# DNS: registro A público do domínio (para o Let's Encrypt) + estático no MikroTik.
 
 version: "3.8"
 
@@ -20,8 +26,7 @@ services:
   gnre-app:
     build:
       context: https://github.com/ramonrduarte/gnre.git
-    ports:
-      - "${PORT:-8000}:${PORT:-8000}"
+    # Sem "ports:" de propósito — acesso só pelo Traefik (ver labels).
     environment:
       # ── Banco de dados ─────────────────────────────────────────────────────
       # host = nome do container Postgres na rede network_public
@@ -59,6 +64,17 @@ services:
       - network_public
 
     restart: unless-stopped
+
+    labels:
+      - "traefik.enable=true"
+      - "traefik.docker.network=network_public"
+      - "traefik.http.routers.gnre.rule=Host(`${DOMAIN:-guias.adrofecha.com.br}`)"
+      - "traefik.http.routers.gnre.entrypoints=websecure"
+      - "traefik.http.routers.gnre.tls.certresolver=letsencryptresolver"
+      - "traefik.http.routers.gnre.middlewares=gnre_somente_lan"
+      # Só a rede da loja. Quem vem de fora recebe 403 antes de chegar ao login.
+      - "traefik.http.middlewares.gnre_somente_lan.ipallowlist.sourcerange=${LAN_PERMITIDA:-192.168.0.0/24}"
+      - "traefik.http.services.gnre.loadbalancer.server.port=${PORT:-8000}"
 
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen(f'http://localhost:${PORT:-8000}/api/status')"]

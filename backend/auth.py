@@ -203,7 +203,7 @@ def _usuario_out(u: Usuario) -> dict:
     }
 
 
-def _abrir_sessao(db: Session, response: Response, u: Usuario, ip: str | None) -> None:
+def _abrir_sessao(db: Session, response: Response, u: Usuario, ip: str | None, https: bool = False) -> None:
     token = secrets.token_urlsafe(32)
     db.add(Sessao(token_hash=_sha(token), usuario_id=u.id, ip=ip,
                   expira_em=datetime.now() + timedelta(hours=_SESSAO_HORAS)))
@@ -211,7 +211,10 @@ def _abrir_sessao(db: Session, response: Response, u: Usuario, ip: str | None) -
     # limpa sessões vencidas
     db.query(Sessao).filter(Sessao.expira_em < datetime.now()).delete()
     db.commit()
-    response.set_cookie(COOKIE, token, httponly=True, samesite="lax", max_age=_SESSAO_HORAS * 3600, path="/")
+    # secure: atrás do Traefik (HTTPS) o cookie só trafega cifrado. O esquema vem do
+    # X-Forwarded-Proto, aceito pelo uvicorn (forwarded_allow_ips em main.py).
+    response.set_cookie(COOKIE, token, httponly=True, samesite="strict" if https else "lax",
+                        secure=https, max_age=_SESSAO_HORAS * 3600, path="/")
 
 
 def identidade(request: Request) -> dict:
@@ -238,7 +241,7 @@ async def setup(dados: SetupIn, request: Request, response: Response, db: Sessio
     u = Usuario(nome=dados.nome.strip(), login=dados.login.strip().lower(), senha_hash=hash_senha(dados.senha), perfil="admin")
     db.add(u)
     db.commit()
-    _abrir_sessao(db, response, u, request.client.host if request.client else None)
+    _abrir_sessao(db, response, u, request.client.host if request.client else None, request.url.scheme == "https")
     return _usuario_out(u)
 
 
@@ -252,7 +255,7 @@ async def login(dados: LoginIn, request: Request, response: Response, db: Sessio
         _registrar_falha(ip)
         raise HTTPException(401, "Usuário ou senha incorretos.")
     _falhas.pop(ip, None)
-    _abrir_sessao(db, response, u, ip)
+    _abrir_sessao(db, response, u, ip, request.url.scheme == "https")
     return _usuario_out(u)
 
 

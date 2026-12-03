@@ -363,4 +363,12 @@ if __name__ == "__main__":
     import uvicorn
     host = os.getenv("HOST", "0.0.0.0")
     port = int(os.getenv("PORT", "8000"))
-    uvicorn.run("main:app", host=host, port=port, reload=True)
+    # Atrás do Traefik: confia no X-Forwarded-For/Proto para ter o IP real (bloqueio por
+    # tentativas) e saber que o acesso é HTTPS (cookie secure). Sem porta publicada no
+    # host, só o Traefik e a rede Docker alcançam o container.
+    uvicorn.run(
+        "main:app", host=host, port=port,
+        reload=os.getenv("RELOAD") == "1",
+        proxy_headers=True,
+        forwarded_allow_ips=os.getenv("FORWARDED_ALLOW_IPS", "*"),
+    )

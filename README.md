@@ -177,6 +177,18 @@ SP e ES não estão habilitados no GNRE (GnreConfigUF retorna 999): SP usa DARE-
 
 ## Acesso e segurança
 
+**Endereço:** https://guias.adrofecha.com.br, só da rede da loja.
+
+- Sem porta publicada no servidor: o acesso passa só pelo Traefik (HTTPS com Let's Encrypt).
+  Não existe mais `http://192.168.0.110:8002`.
+- Middleware `gnre_somente_lan` (ipallowlist `192.168.0.0/24`, variável `LAN_PERMITIDA`):
+  quem vem de fora da rede recebe 403 antes de chegar ao login.
+- DNS: registro A público `guias` → IP público do servidor (necessário para o Let's Encrypt
+  emitir o certificado) e estático no MikroTik `guias.adrofecha.com.br` → `192.168.0.110`.
+- Atrás do HTTPS, o cookie de sessão sai `Secure` + `SameSite=Strict`. O uvicorn aceita
+  `X-Forwarded-For/Proto` (`FORWARDED_ALLOW_IPS`, padrão `*`, porque só o Traefik alcança
+  o container), então o bloqueio por tentativas usa o IP real de quem acessa.
+
 - A interface e a API exigem autenticação. `/api/status` continua público (healthcheck).
 - **Primeiro acesso:** sem nenhum usuário cadastrado, a tela pede a criação do administrador.
   Faça isso logo após o primeiro deploy. Alternativa: definir `GNRE_ADMIN_LOGIN` e
