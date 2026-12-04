@@ -3,7 +3,7 @@
 Sistema web para geração automática de guias de recolhimento de DIFAL (EC 87/2015).
 
 - **GNRE** — demais estados via WebService nacional (gnre.pe.gov.br)
-- **DARE-ICMS SP** — São Paulo via portal da Fazenda SP (CAPTCHA: upload manual do XML)
+- **DARE-ICMS SP** — São Paulo via Web API DARE-ICMS da SEFAZ-SP (receitas 101-6 DIFAL e 103-0 FECOEP)
 - **DUA-e ES** — Espírito Santo via WebService da SEFAZ-ES
 
 ## Funcionalidades
@@ -45,6 +45,8 @@ CREATE DATABASE gnre_db OWNER gnre_user;
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `PORT` | `8000` | Porta da aplicação |
+| `SP_DARE_AMBIENTE` | _(GNRE_AMBIENTE)_ | Ambiente da API DARE-SP: `1` produção, `2` homologação (DARE sem validade) |
+| `SP_DARE_API_KEY_PROD` / `SP_DARE_API_KEY_HML` | _(vazio)_ | Chaves da Web API DARE-ICMS, uma por ambiente. Sem a chave do ambiente, o sistema volta à automação do portal (CAPTCHA) |
 | `DUA_ES_AMBIENTE` | `1` | Ambiente do DUA-e ES, separado do GNRE. A SEFAZ-ES não tem homologação e não exige credenciamento (resposta de 23/10/2026): manter `1`. As guias do ES são sempre reais |
 | `SP_DARE_CODIGO_DIFAL` | `064-2` | Código de receita DARE para DIFAL no portal SP |
 | `SP_PLAYWRIGHT_TIMEOUT` | `30` | Timeout (segundos) para automação do portal SP |
@@ -172,6 +174,24 @@ referência, campos extras, detalhamento, FCP no mesmo guia) são consultadas no
 `backend/uf_config.py` só é usada quando não há certificado para consultar o portal.
 
 SP e ES não estão habilitados no GNRE (GnreConfigUF retorna 999): SP usa DARE-ICMS e ES usa DUA-e.
+
+## SP — Web API DARE-ICMS
+
+Liberada em 04/12/2026 pela SEFAZ-SP (contato: api_dare_icms@fazenda.sp.gov.br). Código em
+`backend/dare_sp_api.py`.
+
+- Homologação `https://apigateway-hml.fazenda.sp.gov.br/dare-icms` · Produção `https://apigateway.fazenda.sp.gov.br/dare-icms`
+- Cabeçalho `api-key` (chave diferente por ambiente). Swagger: `/dare-icms/swagger/v1/swagger.json` (também com a chave).
+- `POST /dare-unitario/emitir`: devolve `codigoBarra44/48`, `pixCopiaCola`, `numeroControleDarePrincipal` e o PDF
+  (`documentoImpressao`). Vencimento em fim de semana/feriado é adiado pela SEFAZ e o sistema grava a data devolvida.
+- DIFAL: receita 101-6 / serviço 10101 (outra UF, sem cadastro em SP). FECOEP: 103-0 / 1030, só quando houver FCP.
+- O servidor de homologação não envia o certificado intermediário: a cadeia oficial do Let's Encrypt
+  (YE1 + Root YE por X2) está em `backend/certs/sp_hml_chain.pem` e é somada ao certifi. A verificação TLS fica ligada.
+
+## ES — DUA-e
+
+A SEFAZ-ES confirmou (04/12/2026) que o certificado da empresa já tem cadeia válida nos servidores. Não há
+credenciamento nem homologação: as guias saem direto em produção (`DUA_ES_AMBIENTE=1`).
 
 ---
 

@@ -131,6 +131,8 @@ async def status():
         "versao": "1.1.0",
         "ambiente": "producao" if os.getenv("GNRE_AMBIENTE") == "1" else "homologacao",
         "ambiente_dua_es": "producao" if os.getenv("DUA_ES_AMBIENTE", "1") == "1" else "homologacao",
+        "ambiente_dare_sp": "producao" if (os.getenv("SP_DARE_AMBIENTE") or os.getenv("GNRE_AMBIENTE", "2")) == "1" else "homologacao",
+        "dare_sp_api_configurada": __import__("dare_sp_api").configurada(),
         "certificado_global_configurado": bool(os.getenv("CERT_PATH") and os.getenv("KEY_PATH")),
     }
 

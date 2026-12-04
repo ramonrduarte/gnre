@@ -27,16 +27,25 @@ def ambiente_dua_es() -> str:
     return os.getenv("DUA_ES_AMBIENTE", "1")
 
 
+def ambiente_dare_sp() -> str:
+    return os.getenv("SP_DARE_AMBIENTE") or _ambiente()
+
+
 def ambiente_do_tipo(tipo: str | None) -> str:
-    return ambiente_dua_es() if tipo == "DUA-ES" else _ambiente()
+    if tipo == "DUA-ES":
+        return ambiente_dua_es()
+    if tipo == "DARE-SP":
+        return ambiente_dare_sp()
+    return _ambiente()
 
 
 def filtro_ambiente():
-    """Guias do ambiente atual: DUA-ES pelo ambiente do ES, as demais pelo GNRE_AMBIENTE."""
+    """Guias do ambiente atual: DUA-ES e DARE-SP pelo ambiente de cada um, as demais pelo GNRE_AMBIENTE."""
     from sqlalchemy import and_, or_
     return or_(
         and_(Guia.tipo == "DUA-ES", Guia.ambiente == ambiente_dua_es()),
-        and_(Guia.tipo != "DUA-ES", Guia.ambiente == _ambiente()),
+        and_(Guia.tipo == "DARE-SP", Guia.ambiente == ambiente_dare_sp()),
+        and_(Guia.tipo.notin_(("DUA-ES", "DARE-SP")), Guia.ambiente == _ambiente()),
     )
 
 

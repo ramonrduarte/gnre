@@ -49,7 +49,7 @@ Para ES (DUA-e) o CNPJ também precisa estar autorizado pela SEFAZ-ES (suare@sef
 
 | UF de destino | Guia | Como é gerada |
 |---|---|---|
-| SP | DARE-SP | Automação do portal DareICMS. O portal exige CAPTCHA, então normalmente a guia volta como `pendente_webservice` com o XML para upload manual em https://www4.fazenda.sp.gov.br/DareICMS/GnreLote |
+| SP | DARE-SP | Web API DARE-ICMS da SEFAZ-SP: guia `gerada` na hora, com código de barras, PIX e PDF (receita 101-6; FECOEP 103-0 quando houver). Sem chave configurada, volta ao portal (CAPTCHA, `pendente_webservice`) |
 | ES | DUA-e | WebService da SEFAZ-ES (serviço 3867), com PIX |
 | Demais UFs | GNRE | WebService nacional (receita 100102 DIFAL e 100129 FCP) |
 

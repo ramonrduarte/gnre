@@ -1,4 +1,6 @@
 """
+Alternativa antiga (só sem SP_DARE_API_KEY_*; ver dare_sp_api.py, que é o caminho principal).
+
 SP DARE-ICMS via upload de XML-GNRE (portal fazenda.sp.gov.br/DareICMS/GnreLote).
 
 São Paulo não usa o GNRE nacional, mas aceita o mesmo formato de XML GNRE
@@ -45,7 +47,7 @@ def _build_gnre_xml_sp(
 async def gerar_dare_sp(
     dados: NFeDados,
     valor_difal: Decimal,
-    _valor_fecp: Decimal,  # SP não tem FCP separado no DIFAL EC 87/2015
+    _valor_fecp: Decimal,  # FECOEP (103-0) — só emitido pela API
     data_pag: date | None = None,
 ) -> list[GuiaGerada]:
     """
@@ -54,6 +56,13 @@ async def gerar_dare_sp(
     """
     from datetime import date as _date
     data_pag = data_pag or _date.today()
+
+    # Caminho principal: Web API da SEFAZ-SP (sem CAPTCHA). O portal abaixo só é usado
+    # quando a chave do ambiente não está configurada.
+    import dare_sp_api
+    if dare_sp_api.configurada():
+        import asyncio
+        return await asyncio.to_thread(dare_sp_api.emitir, dados, valor_difal, _valor_fecp, data_pag)
 
     gnre_xml = _build_gnre_xml_sp(dados, valor_difal, data_pag)
 

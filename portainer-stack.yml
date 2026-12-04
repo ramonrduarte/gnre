@@ -43,6 +43,11 @@ services:
       DUA_ES_AMBIENTE: ${DUA_ES_AMBIENTE:-1}
 
       # ── SP DARE-ICMS ───────────────────────────────────────────────────────
+      # Web API da SEFAZ-SP (chaves enviadas por api_dare_icms@fazenda.sp.gov.br).
+      # Sem a chave do ambiente, cai na automação antiga do portal (CAPTCHA).
+      SP_DARE_AMBIENTE: ${SP_DARE_AMBIENTE:-}          # vazio = igual ao GNRE_AMBIENTE
+      SP_DARE_API_KEY_PROD: ${SP_DARE_API_KEY_PROD:-}
+      SP_DARE_API_KEY_HML: ${SP_DARE_API_KEY_HML:-}
       SP_DARE_CODIGO_DIFAL: ${SP_DARE_CODIGO_DIFAL:-064-2}
       SP_PLAYWRIGHT_TIMEOUT: ${SP_PLAYWRIGHT_TIMEOUT:-30}
 

@@ -1,6 +1,6 @@
 """
 Routes NF-e data to the correct guide generation service:
-  - SP  → DARE-ICMS via portal fazenda.sp.gov.br/DareICMS/GnreLote (Playwright)
+  - SP  → DARE-ICMS via Web API da SEFAZ-SP (dare_sp_api.py); portal com CAPTCHA só sem chave
   - ES  → DUA-e via WebService app.sefaz.es.gov.br/WsDua/DuaService.asmx
   - others → national GNRE WebService gnre.pe.gov.br
 
