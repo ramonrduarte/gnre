@@ -29,7 +29,7 @@ Utilities:
 """
 import asyncio
 import os
-from datetime import date, datetime, time
+from datetime import date, datetime, time, timedelta
 from pathlib import Path
 from contextlib import asynccontextmanager
 
@@ -69,13 +69,40 @@ async def _agendador_backup():
         await asyncio.sleep(30)
 
 
+async def _agendador_reconsulta():
+    """
+    Reconsulta sozinho as guias GNRE em 'processando' (algumas UFs levam de 20 a 60 min).
+    Intervalo em GNRE_RECONSULTA_MIN (padrão 5; 0 desliga). A guia sai de 'processando' quando a
+    UF responde gerada ou erro.
+    """
+    from database import SessionLocal
+
+    minutos = float(os.getenv("GNRE_RECONSULTA_MIN", "5") or 0)
+    if minutos <= 0:
+        return
+    await asyncio.sleep(60)  # deixa o servidor subir antes da primeira rodada
+    while True:
+        db = SessionLocal()
+        try:
+            # só guias recentes: uma guia presa há dias não vira consulta eterna (o botão manual pega todas)
+            resumo = await _reconsultar_pendentes(db, desde=datetime.now() - timedelta(days=3))
+            if resumo["consultadas"]:
+                print(f"[reconsulta] guias processando: {resumo}", flush=True)
+        except Exception:
+            logger.exception("Erro na reconsulta automática de guias")
+        finally:
+            db.close()
+        await asyncio.sleep(minutos * 60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     criar_admin_inicial()
-    tarefa = asyncio.create_task(_agendador_backup())
+    tarefas = [asyncio.create_task(_agendador_backup()), asyncio.create_task(_agendador_reconsulta())]
     yield
-    tarefa.cancel()
+    for t in tarefas:
+        t.cancel()
 
 
 app = FastAPI(
@@ -279,15 +306,22 @@ async def atualizar_guia(guia_id: int, db: Session = Depends(get_db)):
 @app.post("/api/guias/atualizar-pendentes")
 async def atualizar_pendentes(db: Session = Depends(get_db)):
     """Reconsulta todas as guias GNRE em 'processando' do ambiente atual."""
+    return await _reconsultar_pendentes(db)
+
+
+async def _reconsultar_pendentes(db: Session, desde: datetime | None = None) -> dict:
     from database import Guia
     from gnre_service import consultar_recibo
     from guia_store import aplicar_resultado
 
-    pendentes = db.query(Guia).filter(
+    q = db.query(Guia).filter(
         Guia.ambiente == os.getenv("GNRE_AMBIENTE", "2"),
         Guia.status == "processando",
         Guia.numero_recibo.isnot(None),
-    ).all()
+    )
+    if desde is not None:
+        q = q.filter(Guia.criado_em >= desde)
+    pendentes = q.all()
     resumo = {"consultadas": 0, "geradas": 0, "erros": 0, "ainda_processando": 0}
     for g in pendentes:
         cert = _cert_empresa(db, g.cnpj_emit)

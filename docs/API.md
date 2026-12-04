@@ -254,7 +254,7 @@ Outras rotas do histórico:
 |---|---|---|
 | GET | `/api/guias/{id}` | Guia completa, com o XML enviado e o PDF (quando houver) |
 | POST | `/api/guias/{id}/atualizar` | Reconsulta na UF uma guia `processando` e grava o resultado |
-| POST | `/api/guias/atualizar-pendentes` | Reconsulta todas as guias `processando` |
+| POST | `/api/guias/atualizar-pendentes` | Reconsulta todas as guias `processando` (o servidor também faz isso sozinho a cada `GNRE_RECONSULTA_MIN` minutos, padrão 5) |
 
 `vencida: true` = guia gerada cujo vencimento já passou (uma nova emissão da NF-e é permitida).
 

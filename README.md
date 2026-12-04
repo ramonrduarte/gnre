@@ -45,6 +45,7 @@ CREATE DATABASE gnre_db OWNER gnre_user;
 | Variável | Padrão | Descrição |
 |---|---|---|
 | `PORT` | `8000` | Porta da aplicação |
+| `GNRE_RECONSULTA_MIN` | `5` | De quantos em quantos minutos o sistema reconsulta sozinho as guias GNRE em `processando` criadas nos últimos 3 dias (algumas UFs levam 20–60 min). `0` desliga. O botão/endpoint manual reconsulta todas |
 | `SP_DARE_AMBIENTE` | _(GNRE_AMBIENTE)_ | Ambiente da API DARE-SP: `1` produção, `2` homologação (DARE sem validade) |
 | `SP_DARE_API_KEY_PROD` / `SP_DARE_API_KEY_HML` | _(vazio)_ | Chaves da Web API DARE-ICMS, uma por ambiente. Sem a chave do ambiente, o sistema volta à automação do portal (CAPTCHA) |
 | `DUA_ES_AMBIENTE` | `1` | Ambiente do DUA-e ES, separado do GNRE. A SEFAZ-ES não tem homologação e não exige credenciamento (resposta de 23/10/2026): manter `1`. As guias do ES são sempre reais |
