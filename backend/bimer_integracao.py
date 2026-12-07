@@ -306,14 +306,13 @@ def montar_titulo(g: Guia, conf: dict) -> dict:
     emissao = (g.criado_em or datetime.now()).date()
     venc = g.vencimento or emissao
     dh = (g.dh_emi or "")[:10]
-    barra = "".join(c for c in (g.codigo_barras or "") if c.isdigit()) or \
-        "".join(c for c in (g.linha_digitavel or "") if c.isdigit())
     controle = g.numero_guia or g.numero_recibo or ""
     obs = (
         f"{'FCP' if eh_fcp else 'ICMS DIFAL'} EC 87/2015 - {g.tipo} receita {g.receita_codigo} - UF {g.uf_dest}\n"
         f"NF-e {g.n_nf}" + (f" série {g.serie}" if g.serie else "") + (f" de {dh[8:10]}/{dh[5:7]}/{dh[:4]}" if dh else "") +
         f" - {g.destinatario or ''}\nChave {g.chave_nfe}\n"
         + (f"Nº controle da guia {controle}\n" if controle else "")
+        + (f"Linha digitável {g.linha_digitavel}\n" if g.linha_digitavel else "")
         + f"Lançado pelo sistema de guias (guia id {g.id})"
     )
     titulo = {
@@ -327,10 +326,10 @@ def montar_titulo(g: Guia, conf: dict) -> dict:
         "valor": float(g.valor),
         "observacao": obs,
         "previsao": False,
-        "tipoLiquidacao": "C",
     }
-    if barra:
-        titulo["numeroCodigoBarra"] = barra[:50]
+    # Código de barras e tipo de liquidação NÃO são enviados: nenhum título da empresa usa esses
+    # campos (a linha digitável vai na observação). A demora de ~2 min ao abrir títulos no Bimer
+    # (07/12/2026) acontece com qualquer título, não é causada por eles.
     if conf.get("forma_pagamento"):
         titulo["identificadorFormaPagamento"] = conf["forma_pagamento"]
     if natureza:
