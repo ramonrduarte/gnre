@@ -362,6 +362,7 @@ def _build_consulta_xml(numero_recibo: str) -> str:
     root = etree.Element("TConsLote_GNRE", xmlns=_GNRE_NS)
     _el(root, "ambiente", _TP_AMB)
     _el(root, "numeroRecibo", numero_recibo)
+    _el(root, "incluirPDFGuias", "S")  # PDF oficial da guia (3 vias, layout do portal) no retorno
     return etree.tostring(root, pretty_print=False, encoding="unicode")
 
 
@@ -581,6 +582,7 @@ def _parse_resultado(soap_text: str) -> dict:
     linha = _find(root, "linhaDigitavel")
     qrcode = _find(root, "qrcodePayload")
     numero_guia = _find(root, "nossoNumero") or None
+    pdf_guias = (_find(root, "pdfGuias") or "").strip() or None
     # Log temporário: lista todos os campos da resposta para diagnosticar PIX
     logger.info("GNRE resposta campos: %s", [el.tag.split('}')[-1] for el in root.iter() if el.text and el.text.strip()])
     # Motivo de rejeição específico (dentro de motivosRejeicao)
@@ -594,6 +596,7 @@ def _parse_resultado(soap_text: str) -> dict:
                 "linha_digitavel": linha or None,
                 "qrcode_pix": qrcode or None,
                 "numero_guia": numero_guia,
+                "pdf_base64": pdf_guias,
                 "mensagem": descricao,
             }
         return {
@@ -612,6 +615,7 @@ def _parse_resultado(soap_text: str) -> dict:
                 "linha_digitavel": linha or None,
                 "qrcode_pix": qrcode or None,
                 "numero_guia": numero_guia,
+                "pdf_base64": pdf_guias,
                 "mensagem": descricao,
             }
         # situacaoGuia=4: pendência de tempo de processamento (até 1h, Quadro IV)
@@ -730,6 +734,7 @@ def gerar_gnre(
                 qrcode_pix=ws_result.get("qrcode_pix"),
                 numero_guia=ws_result.get("numero_guia"),
                 numero_recibo=ws_result.get("numero_recibo"),
+                pdf_base64=ws_result.get("pdf_base64"),
                 gnre_xml=xml_str,
                 status=ws_result.get("status", "erro"),
                 mensagem=ws_result.get("mensagem"),

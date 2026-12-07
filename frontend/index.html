@@ -1637,8 +1637,8 @@ async function imprimirGuia(i, btn) {
   setLoading(btn, true, '');
   try {
     const g = await guiaCompleta(i);
-    if (g.tipo === 'GNRE') {
-      printGuia(g, g, g.gnre_xml || '');
+    if (g.tipo === 'GNRE' && !g.pdf_base64) {
+      printGuia(g, g, g.gnre_xml || '');  // sem PDF do portal: layout próprio
     } else if (g.pdf_base64) {
       const bytes = Uint8Array.from(atob(g.pdf_base64), c => c.charCodeAt(0));
       window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
@@ -2563,7 +2563,13 @@ function downloadBlob(content, name, type) {
 
 function printGNRE(idx) {
   const card = document.querySelectorAll('.guide-card')[idx];
-  printGuia(JSON.parse(card?.dataset?.guia || '{}'), window._lastResult || {}, card?.dataset?.gnreXml || '');
+  const g = JSON.parse(card?.dataset?.guia || '{}');
+  if (g.pdf_base64) {  // PDF oficial do portal GNRE
+    const bytes = Uint8Array.from(atob(g.pdf_base64), c => c.charCodeAt(0));
+    window.open(URL.createObjectURL(new Blob([bytes], { type: 'application/pdf' })), '_blank');
+    return;
+  }
+  printGuia(g, window._lastResult || {}, card?.dataset?.gnreXml || '');
 }
 
 // g: guia (GuiaGerada) · r: dados da NF-e {emitente, uf_emit, destinatario, chave_nfe, n_nf} · xmlStr: XML GNRE enviado

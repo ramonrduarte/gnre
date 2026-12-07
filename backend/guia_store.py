@@ -153,7 +153,7 @@ def aplicar_resultado(db: Session, g: Guia, result: dict) -> Guia:
     """Atualiza a guia com o retorno de uma reconsulta do recibo (GnreResultadoLote)."""
     g.status = result.get("status", g.status)
     g.mensagem = result.get("mensagem") or g.mensagem
-    for campo in ("codigo_barras", "linha_digitavel", "qrcode_pix", "numero_guia"):
+    for campo in ("codigo_barras", "linha_digitavel", "qrcode_pix", "numero_guia", "pdf_base64"):
         if result.get(campo):
             setattr(g, campo, result[campo])
     db.commit()

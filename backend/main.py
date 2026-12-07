@@ -341,6 +341,17 @@ async def obter_guia(guia_id: int, db: Session = Depends(get_db)):
             db.commit()
         except Exception as exc:  # noqa: BLE001
             raise HTTPException(502, f"Não foi possível obter o PDF do DUA na SEFAZ-ES: {exc}")
+    if g.tipo == "GNRE" and g.status == "gerada" and not g.pdf_base64 and g.numero_recibo and g.ambiente == "1":
+        # GNRE emitida antes de pedir o PDF oficial: reconsulta o lote; sem PDF, o navegador usa o layout próprio
+        from cert_manager import get_cert_paths
+        from gnre_service import consultar_recibo
+        try:
+            r = await asyncio.to_thread(consultar_recibo, g.numero_recibo, get_cert_paths(g.cnpj_emit or ""))
+            if r.get("pdf_base64"):
+                g.pdf_base64 = r["pdf_base64"]
+                db.commit()
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("GNRE %s: PDF oficial não obtido: %s", g.id, exc)
     return para_item(g, completa=True)
 
 
