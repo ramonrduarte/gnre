@@ -318,6 +318,8 @@ def reabrir_parciais(db: Session) -> dict:
     """
     notas = (db.query(BimerNota).filter(BimerNota.situacao == "emitida", BimerNota.cancelada.is_(False),
                                         BimerNota.criado_em >= datetime.now() - timedelta(days=30)).all())
+    from guia_store import limpar_substituidas
+    limpar_substituidas(db)  # tentativas com erro já substituídas por uma guia emitida
     reabertas = 0
     for n in notas:
         guias = db.query(Guia).filter(Guia.chave_nfe == n.chave_nfe, Guia.ambiente == "1", Guia.tipo == "GNRE").all()

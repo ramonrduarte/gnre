@@ -145,8 +145,28 @@ def salvar_resultado(db: Session, dados: NFeDados, resultado: ResultadoGuias) ->
         db.add(g)
         db.flush()
         novas.append(gg.model_copy(update={"id": g.id, "criado_em": datetime.now().strftime("%d/%m/%Y %H:%M")}))
+    db.flush()
+    limpar_substituidas(db, dados.chave_nfe)
     db.commit()
     return resultado.model_copy(update={"guias": novas})
+
+
+def limpar_substituidas(db: Session, chave_nfe: str | None = None) -> int:
+    """
+    Tentativas que falharam (erro / pendente_webservice) de uma receita da NF-e que depois foi emitida
+    com sucesso saem da lista: ficava a guia com erro ao lado da gerada. Sem chave, revisa todas.
+    """
+    q = db.query(Guia).filter(Guia.chave_nfe.isnot(None))
+    if chave_nfe:
+        q = q.filter(Guia.chave_nfe == chave_nfe)
+    guias = q.all()
+    ok = {(g.chave_nfe, g.ambiente, g.tipo, g.receita_codigo) for g in guias if g.status in _STATUS_ATIVOS}
+    removidas = 0
+    for g in guias:
+        if g.status in ("erro", "pendente_webservice") and (g.chave_nfe, g.ambiente, g.tipo, g.receita_codigo) in ok:
+            db.delete(g)
+            removidas += 1
+    return removidas
 
 
 def aplicar_resultado(db: Session, g: Guia, result: dict) -> Guia:
