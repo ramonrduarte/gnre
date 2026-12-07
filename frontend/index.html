@@ -1604,7 +1604,8 @@ function renderGuias() {
         <td>${badgeGuia(g)}${alertaNotaBimer(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}${tituloHtml(g.titulo_bimer)}</td>
         <td onclick="event.stopPropagation()"><div class="gs-acoes">
           ${podeImprimir(g) ? `<button class="btn btn-primary btn-sm" onclick="imprimirGuia(${i}, this)">${ic('printer', 'ic-sm')}Imprimir</button>` : ''}
-          ${g.linha_digitavel && !notaCancelada(g) ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>` : ''}
+          ${g.linha_digitavel && !notaCancelada(g) ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>`
+            : podeImprimir(g) ? `<span class="btn btn-secondary btn-sm btn-icon" aria-hidden="true" style="visibility:hidden">${ic('copy', 'ic-sm')}</span>` : ''}
           ${g.status === 'processando' && g.numero_recibo ? `<button class="btn btn-secondary btn-sm" title="Consultar a UF de novo" onclick="atualizarGuia(${i}, this)">${ic('refresh', 'ic-sm')}Atualizar</button>` : ''}
         </div></td>
       </tr>`).join('');
