@@ -264,6 +264,39 @@ async def processar_fila(db: Session, conf: dict) -> dict:
     return r
 
 
+def vincular_guias_avulsas(db: Session) -> dict:
+    """
+    Guias de produção geradas fora da leitura do Bimer (upload de XML, formulário, antes da integração)
+    passam a ser acompanhadas: cria a BimerNota da chave (situação "emitida") para que o cancelamento e
+    a devolução da NF-e apareçam na guia. Só as dos últimos 120 dias, como atualizar_situacao.
+    """
+    guias = (db.query(Guia.chave_nfe, Guia.n_nf, Guia.serie, Guia.dh_emi, Guia.uf_dest, Guia.destinatario)
+             .filter(Guia.ambiente == "1", Guia.chave_nfe.isnot(None),
+                     Guia.status.in_(("gerada", "processando", "pendente_webservice")),
+                     Guia.criado_em >= datetime.now() - timedelta(days=120)).all())
+    por_chave = {g.chave_nfe: g for g in guias if g.chave_nfe}
+    if not por_chave:
+        return {"vinculadas": 0}
+    conhecidas = set()
+    chaves = list(por_chave)
+    for i in range(0, len(chaves), 500):
+        conhecidas |= {c for (c,) in db.query(BimerNota.chave_nfe).filter(BimerNota.chave_nfe.in_(chaves[i:i + 500])).all()}
+    faltam = [c for c in chaves if c not in conhecidas]
+    novas = 0
+    for i in range(0, len(faltam), 200):
+        docs = bimer_sql.documentos_por_chave(faltam[i:i + 200])
+        for chave, d in docs.items():
+            g = por_chave[chave]
+            db.add(BimerNota(
+                chave_nfe=chave, id_documento=d["id_documento"], n_nf=g.n_nf or (d.get("n_nf") or "").strip(),
+                serie=g.serie, dh_emi=g.dh_emi, autorizada_em=d.get("dt_emissao"), uf_dest=g.uf_dest,
+                destinatario=g.destinatario, situacao="emitida", motivo="guia emitida fora da leitura do Bimer",
+            ))
+            novas += 1
+    db.commit()
+    return {"vinculadas": novas}
+
+
 def atualizar_situacao(db: Session) -> dict:
     """Cancelamento e devolução no Bimer das notas acompanhadas (até 120 dias)."""
     notas = (db.query(BimerNota)
@@ -431,6 +464,7 @@ async def ciclo(db: Session) -> dict:
     if conf["modo"] != "desligado" and conf["data_inicio"]:
         await etapa("importacao", lambda: asyncio.to_thread(importar, db, conf))
         await etapa("fila", lambda: processar_fila(db, conf))
+    await etapa("vinculo", lambda: asyncio.to_thread(vincular_guias_avulsas, db))
     await etapa("situacao", lambda: asyncio.to_thread(atualizar_situacao, db))
     if conf["titulos"] == "automatico" and conf["pessoa_id"] and bimer_api.configurada():
         await etapa("titulos", lambda: asyncio.to_thread(lancar_titulos, db, conf))

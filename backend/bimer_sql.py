@@ -89,6 +89,19 @@ def notas_com_difal(desde: date, cnpjs: list[str]) -> list[dict]:
     return _consultar(sql)
 
 
+def documentos_por_chave(chaves: list[str]) -> dict[str, dict]:
+    """{chave: {id_documento, n_nf, serie, dt_emissao}} das NF-e do Bimer com essas chaves (canceladas inclusive)."""
+    chaves = [c for c in chaves if c and c.isdigit() and len(c) == 44]
+    if not chaves:
+        return {}
+    linhas = _consultar(f"""
+        SELECT d.CdChaveAcessoNFEletronica chave, d.IdDocumento id_documento, d.NrDocumento n_nf,
+               d.CdSerieSubSerie serie, d.DtEmissao dt_emissao
+        FROM Documento d WHERE d.CdEspecie = 'NF-e' AND d.CdChaveAcessoNFEletronica IN ({_lista(chaves)})
+    """)
+    return {l["chave"]: l for l in linhas}
+
+
 def xml_da_nota(id_documento: str) -> str | None:
     """XML autorizado (nfeProc) de uma nota, lido na hora da emissão (o sistema não guarda o XML)."""
     linhas = _consultar(f"""

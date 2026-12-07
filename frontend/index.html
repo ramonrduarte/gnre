@@ -1518,7 +1518,11 @@ function esc(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
 
+function notaCancelada(g) { return !!(g.nota_bimer && g.nota_bimer.cancelada); }
+
 function badgeGuia(g) {
+  // NF-e cancelada no Bimer: a guia fica indisponível (sem imprimir/copiar) — não deve ser paga
+  if (notaCancelada(g)) return '<span class="guide-badge badge-erro" title="A NF-e foi cancelada no Bimer">Indisponível — NF cancelada, não pagar</span>';
   if (g.vencida) return '<span class="guide-badge badge-vencida">Vencida</span>';
   const [cls, label] = _STATUS_LABEL[g.status] || ['', g.status];
   return `<span class="guide-badge ${cls}">${esc(label)}</span>`;
@@ -1600,7 +1604,7 @@ function renderGuias() {
         <td>${badgeGuia(g)}${alertaNotaBimer(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}${tituloHtml(g.titulo_bimer)}</td>
         <td onclick="event.stopPropagation()"><div class="gs-acoes">
           ${podeImprimir(g) ? `<button class="btn btn-primary btn-sm" onclick="imprimirGuia(${i}, this)">${ic('printer', 'ic-sm')}Imprimir</button>` : ''}
-          ${g.linha_digitavel ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>` : ''}
+          ${g.linha_digitavel && !notaCancelada(g) ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>` : ''}
           ${g.status === 'processando' && g.numero_recibo ? `<button class="btn btn-secondary btn-sm" title="Consultar a UF de novo" onclick="atualizarGuia(${i}, this)">${ic('refresh', 'ic-sm')}Atualizar</button>` : ''}
         </div></td>
       </tr>`).join('');
@@ -1614,13 +1618,12 @@ function renderGuias() {
 function alertaNotaBimer(g) {
   const n = g.nota_bimer;
   if (!n) return '';
-  if (n.cancelada) return ' <span class="guide-badge badge-erro">NF cancelada — não pagar</span>';
   if (n.devolvida) return ' <span class="guide-badge badge-vencida">Venda devolvida</span>';
   return '';
 }
 
 function podeImprimir(g) {
-  return g.status === 'gerada' && (g.codigo_barras || g.tipo !== 'GNRE');
+  return !notaCancelada(g) && g.status === 'gerada' && (g.codigo_barras || g.tipo !== 'GNRE');
 }
 
 async function guiaCompleta(i) {
@@ -1708,7 +1711,8 @@ function abrirDrawer(i) {
   document.getElementById('dr-body').innerHTML = `
     ${badgeGuia(g)}
     <div class="dr-valor">${fmt(g.valor)}</div>
-    ${g.linha_digitavel ? `<div class="barcode-line" style="margin:0 0 1rem" title="Clique para copiar" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}<span>${esc(g.linha_digitavel)}</span></div>` : ''}
+    ${notaCancelada(g) ? `<div class="alert alert-error" style="margin:0 0 1rem">A NF-e foi cancelada no Bimer${g.nota_bimer.cancelada_em ? ' em ' + esc(g.nota_bimer.cancelada_em) : ''}. Esta guia não deve ser paga${g.titulo_bimer ? '; exclua o título ' + esc(g.titulo_bimer.numero) + ' no Bimer' : ''}.</div>` : ''}
+    ${g.linha_digitavel && !notaCancelada(g) ? `<div class="barcode-line" style="margin:0 0 1rem" title="Clique para copiar" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}<span>${esc(g.linha_digitavel)}</span></div>` : ''}
     ${g.mensagem && !(g.status === 'gerada' && /sucesso/i.test(g.mensagem)) ? `<div class="alert ${alerta}" style="margin:0 0 1rem">${esc(g.mensagem)}</div>` : ''}
     <dl class="dl">
       ${linha('Vencimento', g.data_vencimento)}

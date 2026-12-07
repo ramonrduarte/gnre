@@ -315,6 +315,7 @@ def _com_bimer(db: Session, itens: list[dict]) -> list[dict]:
         n = notas.get(i.get("chave_nfe"))
         i["nota_bimer"] = {
             "cancelada": n.cancelada, "devolvida": n.devolvida,
+            "cancelada_em": n.cancelada_em.strftime("%d/%m/%Y") if n.cancelada_em else None,
             "valor_devolvido": float(n.valor_devolvido) if n.valor_devolvido is not None else None,
             "devolucao_em": n.devolucao_em.strftime("%d/%m/%Y") if n.devolucao_em else None,
         } if n else None
