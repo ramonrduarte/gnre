@@ -191,6 +191,7 @@ async def status():
         "bimer_sql_configurado": __import__("bimer_sql").configurado(),
         "bimer_api_configurada": __import__("bimer_api").configurada(),
         "certificado_global_configurado": bool(os.getenv("CERT_PATH") and os.getenv("KEY_PATH")),
+        "proximo_dia_util": __import__("dias_uteis").proximo_dia_util().isoformat(),
     }
 
 

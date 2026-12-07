@@ -1118,7 +1118,7 @@
             <tr><td>v_fcp</td><td>Não</td><td>Valor do FCP da NF-e (vFCPUFDest)</td></tr>
             <tr><td>v_bc_difal</td><td>Sim*</td><td>*Alternativa a v_difal: base para o sistema calcular</td></tr>
             <tr><td>municipio_codigo_dest</td><td>Recomendado</td><td>Código IBGE (7 dígitos) do município de destino</td></tr>
-            <tr><td>data_pagamento</td><td>Não</td><td>AAAA-MM-DD. Padrão: próximo dia útil</td></tr>
+            <tr><td>data_pagamento</td><td>Não</td><td>AAAA-MM-DD. Padrão: próximo dia útil (pula fim de semana e feriados nacionais)</td></tr>
             <tr><td>reemitir</td><td>Não</td><td><code>true</code> emite outra guia mesmo que a nota já tenha uma válida</td></tr>
             <tr><td>detalhamento_receita, produto, convenio, campos_extras</td><td>Não</td><td>Só quando a UF exigir algo fora do padrão (ver <code>GET /api/gnre/config/{uf}/{receita}</code>)</td></tr>
           </tbody>
@@ -1253,6 +1253,7 @@ document.addEventListener('DOMContentLoaded', () => {
   const venc = new Date(); venc.setDate(venc.getDate() + 1);
   while ([0, 6].includes(venc.getDay())) venc.setDate(venc.getDate() + 1);
   document.getElementById('m-data-pag').value = iso(venc);
+  document.getElementById('m-data-pag').addEventListener('input', e => { e.target.dataset.alterado = '1'; });
 
   document.addEventListener('keydown', e => { if (e.key === 'Escape') { fecharDrawer(); fecharModal(); } });
 
@@ -1286,6 +1287,9 @@ async function carregarStatusSistema() {
     pill.className = 'env-pill ' + (prod ? 'prod' : 'homolog');
     pill.innerHTML = `<span class="dot"></span><div>${prod ? 'Produção' : 'Homologação'}<small>${prod ? 'Guias reais' : 'Testes — guias sem valor'}</small></div>`;
     document.getElementById('env-banner').hidden = prod;
+    // vencimento padrão do formulário manual = próximo dia útil calculado no servidor (pula feriados)
+    const dp = document.getElementById('m-data-pag');
+    if (st.proximo_dia_util && dp && !dp.dataset.alterado) dp.value = st.proximo_dia_util;
   } catch {}
   try {
     const emps = await (await fetch('/api/empresas')).json();

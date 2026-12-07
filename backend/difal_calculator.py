@@ -44,11 +44,9 @@ def calcular_difal(
 
 
 def _default_payment_date() -> date:
-    """Default payment date = next business day from today."""
-    d = date.today() + timedelta(days=1)
-    while d.weekday() >= 5:  # skip Saturday/Sunday
-        d += timedelta(days=1)
-    return d
+    """Vencimento padrão = próximo dia útil (fim de semana e feriados nacionais pulados)."""
+    from dias_uteis import proximo_dia_util
+    return proximo_dia_util()
 
 
 def calcular_difal_manual(form: FormularioManual) -> NFeDados:

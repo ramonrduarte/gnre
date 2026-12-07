@@ -24,6 +24,7 @@ from dare_sp_service import gerar_dare_sp
 from dare_es_service import gerar_dua_es
 from difal_calculator import build_calculo_from_nfe
 from cert_manager import get_cert_paths
+from dias_uteis import proximo_dia_util
 from guia_store import guias_ativas_da_nfe, para_guia_gerada, salvar_resultado
 
 
@@ -171,7 +172,9 @@ async def gerar_guias_completo(dados: NFeDados, db: Session | None = None) -> Re
     """
     warning = _validate_difal(dados)
     uf_dest = dados.uf_dest.upper()
-    data_pag = dados.data_pagamento or date.today()
+    data_pag = dados.data_pagamento or proximo_dia_util()
+    if dados.data_pagamento is None:
+        dados = dados.model_copy(update={"data_pagamento": data_pag})
 
     cert_paths: tuple | None = None
     if db is not None:
