@@ -155,6 +155,8 @@ def avaliar_xml(xml: str | bytes) -> dict:
         (_t(dest, "n:indIEDest") in ("9", "2"), "destinatário contribuinte do ICMS (o DIFAL é dele)"),
         (dados["valor_difal"] + dados["valor_fcp"] > 0, "sem DIFAL/FCP no XML"),
     ]
+    # entrada / devolução: não entra na lista (o DIFAL dela aparece como devolução na venda de origem)
+    dados["entrada"] = _t(ide, "n:tpNF") == "0" or _t(ide, "n:finNFe") == "4"
     for ok, motivo in regras:
         if not ok:
             return {**dados, "elegivel": False, "motivo": motivo}
@@ -168,7 +170,11 @@ def _cnpjs_empresas(db: Session) -> list[str]:
 
 
 def importar(db: Session, conf: dict) -> dict:
-    inicio = datetime.strptime(conf["data_inicio"], "%Y-%m-%d").date()
+    # notas de entrada lidas antes do filtro: saem da lista (nunca têm guia)
+    for velha in db.query(BimerNota).filter(BimerNota.situacao == "ignorada", (BimerNota.motivo == "nota de entrada") | BimerNota.motivo.like("finalidade 4 %")).all():
+        if not db.query(Guia.id).filter(Guia.chave_nfe == velha.chave_nfe).first():
+            db.delete(velha)
+    inicio =datetime.strptime(conf["data_inicio"], "%Y-%m-%d").date()
     desde = max(inicio, date.today() - timedelta(days=15))
     notas = bimer_sql.notas_com_difal(desde, _cnpjs_empresas(db))
     chaves = [n["chave"] for n in notas if n.get("chave")]
@@ -180,6 +186,8 @@ def importar(db: Session, conf: dict) -> dict:
             continue
         xml = bimer_sql.xml_da_nota(n["id_documento"])
         av = avaliar_xml(xml) if xml else {"elegivel": False, "motivo": "nota sem XML autorizado no Bimer"}
+        if av.get("entrada"):
+            continue
         situacao = "aguardando" if av["elegivel"] else "ignorada"
         motivo = av.get("motivo")
         if av["elegivel"] and db.query(Guia).filter(Guia.chave_nfe == chave, Guia.ambiente == "1",

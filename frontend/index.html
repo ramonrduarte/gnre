@@ -1731,7 +1731,7 @@ function abrirDrawer(i) {
           ? `${g.titulo_bimer.numero}${g.titulo_bimer.pago ? ' — pago em ' + g.titulo_bimer.baixado_em : ' — em aberto'}${g.titulo_bimer.excluido_no_bimer ? ' (excluído no Bimer)' : ''}`
           : 'erro: ' + (g.titulo_bimer.mensagem || '')) : ''}
       ${g.nota_bimer && g.nota_bimer.cancelada ? linha('NF-e no Bimer', 'CANCELADA — não pagar esta guia') : ''}
-      ${g.nota_bimer && g.nota_bimer.devolvida ? linha('Devolução', `em ${g.nota_bimer.devolucao_em || '?'}${g.nota_bimer.valor_devolvido ? ' · DIFAL devolvido ' + fmt(g.nota_bimer.valor_devolvido) : ''} — pedir restituição à UF`) : ''}
+      ${g.nota_bimer && g.nota_bimer.devolvida ? linha('Devolução', `em ${g.nota_bimer.devolucao_em || '?'}${g.nota_bimer.valor_devolvido ? ' · DIFAL devolvido ' + fmt(g.nota_bimer.valor_devolvido) : ''} — estornar esse valor (pedir restituição à UF)`) : ''}
     </dl>`;
   document.getElementById('dr-foot').innerHTML = `
     ${podeImprimir(g) ? `<button class="btn btn-primary" onclick="imprimirGuia(${i}, this)">${ic('printer')}Imprimir</button>` : ''}
@@ -1949,7 +1949,7 @@ function renderBimerEstado() {
     </div>`;
   const a = e.alertas, avisos = [];
   if (a.canceladas_com_guia) avisos.push(`<button class="chip" onclick="bimerFiltrar('', 'cancelada')"><span class="dot" style="background:var(--bad)"></span>NF cancelada com guia emitida — não pagar<span class="n">${a.canceladas_com_guia}</span></button>`);
-  if (a.devolvidas_com_guia) avisos.push(`<button class="chip" onclick="bimerFiltrar('', 'devolvida')"><span class="dot" style="background:var(--late)"></span>Venda devolvida com guia — pedir restituição<span class="n">${a.devolvidas_com_guia}</span></button>`);
+  if (a.devolvidas_com_guia) avisos.push(`<button class="chip" onclick="bimerFiltrar('', 'devolvida')"><span class="dot" style="background:var(--late)"></span>Venda devolvida com guia — estornar valor<span class="n">${a.devolvidas_com_guia}</span></button>`);
   if (a.titulos_com_erro) avisos.push(`<span class="chip"><span class="dot" style="background:var(--bad)"></span>Títulos com erro no Bimer<span class="n">${a.titulos_com_erro}</span></span>`);
   document.getElementById('bm-alertas').innerHTML = avisos.length ? `<div class="chips">${avisos.join('')}</div>` : '';
   const ct = e.contagem || {}, total = Object.values(ct).reduce((x, y) => x + y, 0);

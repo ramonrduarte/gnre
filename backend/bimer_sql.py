@@ -84,6 +84,10 @@ def notas_com_difal(desde: date, cnpjs: list[str]) -> list[dict]:
           AND ({filtro_cnpj})
           AND EXISTS (SELECT 1 FROM DocumentoItemValores v WHERE v.IdDocumento = d.IdDocumento
                       AND (ISNULL(v.VlICMSUFDestino, 0) > 0 OR ISNULL(v.VlFCPUFDestino, 0) > 0))
+          -- entrada (devolução de venda etc.) não gera guia: o DIFAL dela aparece na venda de origem
+          AND NOT EXISTS (SELECT 1 FROM DocumentoNFEletronica x WHERE x.IdDocumento = d.IdDocumento
+                          AND (x.DsXMLSEFAZImpresso LIKE '%<tpNF>0</tpNF>%'
+                               OR x.DsXMLSEFAZImpresso LIKE '%<finNFe>4</finNFe>%'))
         ORDER BY d.DtEmissao, d.NrDocumento
     """
     return _consultar(sql)
