@@ -341,7 +341,8 @@ def montar_titulo(g: Guia, conf: dict) -> dict:
     dh = (g.dh_emi or "")[:10]
     controle = g.numero_guia or g.numero_recibo or ""
     obs = (
-        f"{'FCP' if eh_fcp else 'ICMS DIFAL'} EC 87/2015 - {g.tipo} receita {g.receita_codigo} - UF {g.uf_dest}\n"
+        f"{'FCP' if eh_fcp else ('ICMS DIFAL + FCP' if 'FCP' in (g.receita_descricao or '') else 'ICMS DIFAL')}"
+        f" EC 87/2015 - {g.tipo} receita {g.receita_codigo} - UF {g.uf_dest}\n"
         f"NF-e {g.n_nf}" + (f" série {g.serie}" if g.serie else "") + (f" de {dh[8:10]}/{dh[5:7]}/{dh[:4]}" if dh else "") +
         f" - {g.destinatario or ''}\nChave {g.chave_nfe}\n"
         + (f"Nº controle da guia {controle}\n" if controle else "")
@@ -416,6 +417,33 @@ def lancar_titulo(db: Session, g: Guia, conf: dict) -> BimerTitulo:
     return t
 
 
+def acertar_valor_gnre(db: Session) -> dict:
+    """
+    Guias GNRE com o FCP no mesmo guia (RJ e outras UFs com exigeValorFecp) eram gravadas só com o
+    DIFAL, mas o valor a pagar é o valorGNRE do XML enviado (DIFAL + FCP). Acerta o valor gravado
+    antes de lançar o título no Bimer. Só olha os últimos 120 dias.
+    """
+    guias = (db.query(Guia).filter(Guia.tipo == "GNRE", Guia.gnre_xml.isnot(None),
+                                   Guia.criado_em >= datetime.now() - timedelta(days=120)).all())
+    acertadas = 0
+    for g in guias:
+        try:
+            raiz = etree.fromstring(g.gnre_xml.encode("utf-8"))
+        except Exception:  # noqa: BLE001
+            continue
+        tot = raiz.find(".//{http://www.gnre.pe.gov.br}valorGNRE")
+        if tot is None or not (tot.text or "").strip():
+            continue
+        total = Decimal(tot.text.strip())
+        if total > (g.valor or 0):
+            g.valor = total
+            if g.receita_descricao and "FCP" not in g.receita_descricao:
+                g.receita_descricao = g.receita_descricao.replace("ICMS DIFAL", "ICMS DIFAL + FCP", 1)
+            acertadas += 1
+    db.commit()
+    return {"acertadas": acertadas}
+
+
 def lancar_titulos(db: Session, conf: dict) -> dict:
     r = {"lancados": 0, "erros": 0}
     for g in _guias_sem_titulo(db, conf):
@@ -466,6 +494,7 @@ async def ciclo(db: Session) -> dict:
         await etapa("fila", lambda: processar_fila(db, conf))
     await etapa("vinculo", lambda: asyncio.to_thread(vincular_guias_avulsas, db))
     await etapa("situacao", lambda: asyncio.to_thread(atualizar_situacao, db))
+    await etapa("valores", lambda: asyncio.to_thread(acertar_valor_gnre, db))
     if conf["titulos"] == "automatico" and conf["pessoa_id"] and bimer_api.configurada():
         await etapa("titulos", lambda: asyncio.to_thread(lancar_titulos, db, conf))
     await etapa("baixas", lambda: asyncio.to_thread(atualizar_baixas, db))

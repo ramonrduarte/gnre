@@ -665,9 +665,12 @@ def gerar_gnre(
     """
     from datetime import date as _date
     data_pag = data_pag or _date.today()
+    # FCP no mesmo guia: o valor a pagar (valorGNRE) é DIFAL + FCP — é esse que a guia e o título mostram
+    valor_item = valor
+    valor = valor + fecp_valor if fecp_valor and fecp_valor > Decimal("0") else valor
 
     try:
-        xml_str = _build_gnre_xml(dados, receita, valor, data_pag, fecp_valor=fecp_valor, cfg=cfg)
+        xml_str = _build_gnre_xml(dados, receita, valor_item, data_pag, fecp_valor=fecp_valor, cfg=cfg)
     except ValueError as exc:
         # Falta informação que a UF exige (detalhamento, produto, campo extra...)
         return GuiaGerada(

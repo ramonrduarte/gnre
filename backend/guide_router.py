@@ -124,7 +124,8 @@ def _gerar_gnres(
             gerar_gnre,
             dados,
             receita=_RECEITA_DIFAL,
-            descricao=f"ICMS DIFAL EC 87/2015 – {uf_dest}",
+            descricao=(f"ICMS DIFAL + FCP EC 87/2015 – {uf_dest}" if fecp_mesmo_guia and fecp_val > Decimal("0")
+                       else f"ICMS DIFAL EC 87/2015 – {uf_dest}"),
             valor=difal_val,
             data_pag=data_pag,
             cert_paths=cert_paths,
