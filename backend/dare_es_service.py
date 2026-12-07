@@ -293,6 +293,51 @@ def _parse_response(soap_text: str) -> dict:
     }
 
 
+def obter_pdf_dua(n_dua: str, cnpj: str, cert_paths: tuple[str, str] | None = None) -> str:
+    """
+    PDF do DUA-e em base64 (serviço duaObterPdf, Manual DUA-e v1.01b seção 4.3; cStat=106 = obtido).
+    `cnpj` = CNPJ do cliente que emitiu o DUA (o emitente da NF-e). Levanta RuntimeError se não obtiver.
+    """
+    if not cert_paths and _CERT and _KEY and os.path.isfile(_CERT) and os.path.isfile(_KEY):
+        cert_paths = (_CERT, _KEY)
+    if not cert_paths:
+        raise RuntimeError("Certificado A1 da empresa não cadastrado — não dá para obter o PDF do DUA-ES.")
+    n_dua, cnpj = _digits(n_dua), _digits(cnpj)
+    if not n_dua or len(cnpj) != 14:
+        raise RuntimeError("Número do DUA ou CNPJ ausente — não dá para obter o PDF.")
+
+    msg = etree.Element("obterPdfDua", versao="1.01", xmlns=_NS_DUAE)
+    etree.SubElement(msg, "tpAmb").text = _TP_AMB
+    etree.SubElement(msg, "nDua").text = n_dua
+    etree.SubElement(msg, "cnpj").text = cnpj
+
+    S, D = _NS_SOAP12, _NS_DUAE
+    env = etree.Element(f"{{{S}}}Envelope", nsmap={"soap": S, "duae": D})
+    hdr = etree.SubElement(etree.SubElement(env, f"{{{S}}}Header"), f"{{{D}}}DuaServiceHeader")
+    etree.SubElement(hdr, f"{{{D}}}versao").text = "1.01"
+    corpo = etree.SubElement(etree.SubElement(etree.SubElement(env, f"{{{S}}}Body"), f"{{{D}}}duaObterPdf"),
+                             f"{{{D}}}duaDadosMsg")
+    corpo.append(msg)
+    soap = etree.tostring(env, xml_declaration=True, encoding="UTF-8")
+
+    resp = requests.post(
+        _WS_URL, data=soap, cert=cert_paths, timeout=60, verify=True,
+        headers={"Content-Type": 'application/soap+xml;charset=utf-8;action="http://www.sefaz.es.gov.br/duae/duaObterPdf"'},
+    )
+    resp.raise_for_status()
+    root = etree.fromstring(resp.content)
+
+    def find(tag: str) -> str:
+        n = root.find(f".//{{{_NS_DUAE}}}{tag}")
+        return (n.text or "").strip() if n is not None and n.text else ""
+
+    c_stat, x_motivo, x_pdf = find("cStat"), find("xMotivo"), find("xPdf")
+    logger.info("DUA-ES obterPdf nDua=%s cStat=%s xMotivo=%s", n_dua, c_stat, x_motivo)
+    if c_stat != "106" or not x_pdf:
+        raise RuntimeError(f"SEFAZ-ES não devolveu o PDF do DUA {n_dua}. cStat={c_stat}: {x_motivo}")
+    return "".join(x_pdf.split())
+
+
 def gerar_dua_es(
     dados: NFeDados,
     receita: str,
@@ -356,6 +401,15 @@ def gerar_dua_es(
     except RuntimeError as exc:
         result = {"status": "erro", "mensagem": str(exc)}
 
+    # PDF para impressão (o retorno da emissão só traz o código de barras). Falha aqui não
+    # derruba a guia: o PDF é buscado de novo na hora de imprimir.
+    pdf_b64 = None
+    if result.get("status") == "gerada" and result.get("numero_dua"):
+        try:
+            pdf_b64 = obter_pdf_dua(result["numero_dua"], _digits(dados.emitente.cnpj), effective_cert)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("DUA-ES: PDF do DUA %s não obtido na emissão: %s", result["numero_dua"], exc)
+
     return GuiaGerada(
         tipo="DUA-ES",
         uf="ES",
@@ -368,6 +422,7 @@ def gerar_dua_es(
         qrcode_pix=result.get("qrcode_pix"),
         numero_guia=result.get("numero_dua"),
         gnre_xml=xml_str,
+        pdf_base64=pdf_b64,
         status=result.get("status", "erro"),
         mensagem=result.get("mensagem"),
     )

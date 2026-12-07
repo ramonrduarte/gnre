@@ -331,6 +331,16 @@ async def obter_guia(guia_id: int, db: Session = Depends(get_db)):
     g = db.get(Guia, guia_id)
     if not g:
         raise HTTPException(404, "Guia não encontrada.")
+    if g.tipo == "DUA-ES" and g.status == "gerada" and not g.pdf_base64 and g.numero_guia and g.ambiente == "1":
+        # DUA emitido sem PDF (versões antigas ou falha na hora): busca na SEFAZ-ES e guarda
+        from cert_manager import get_cert_paths
+        from dare_es_service import obter_pdf_dua
+        try:
+            g.pdf_base64 = await asyncio.to_thread(obter_pdf_dua, g.numero_guia, g.cnpj_emit or "",
+                                                   get_cert_paths(g.cnpj_emit or ""))
+            db.commit()
+        except Exception as exc:  # noqa: BLE001
+            raise HTTPException(502, f"Não foi possível obter o PDF do DUA na SEFAZ-ES: {exc}")
     return para_item(g, completa=True)
 
 
