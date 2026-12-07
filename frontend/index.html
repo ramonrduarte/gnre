@@ -1606,6 +1606,8 @@ function renderGuias() {
           ${podeImprimir(g) ? `<button class="btn btn-primary btn-sm" onclick="imprimirGuia(${i}, this)">${ic('printer', 'ic-sm')}Imprimir</button>` : ''}
           ${g.linha_digitavel && !notaCancelada(g) ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>`
             : podeImprimir(g) ? `<span class="btn btn-secondary btn-sm btn-icon" aria-hidden="true" style="visibility:hidden">${ic('copy', 'ic-sm')}</span>` : ''}
+          ${['erro', 'pendente_webservice'].includes(g.status) && g.nota_bimer && g.nota_bimer.situacao === 'erro' && !notaCancelada(g)
+            ? `<button class="btn btn-primary btn-sm" title="Emite só a guia que falta desta NF-e" onclick="emitirFaltante(${i}, this)">${ic('refresh', 'ic-sm')}Emitir de novo</button>` : ''}
           ${g.status === 'processando' && g.numero_recibo ? `<button class="btn btn-secondary btn-sm" title="Consultar a UF de novo" onclick="atualizarGuia(${i}, this)">${ic('refresh', 'ic-sm')}Atualizar</button>` : ''}
         </div></td>
       </tr>`).join('');
@@ -1646,6 +1648,24 @@ async function imprimirGuia(i, btn) {
     } else {
       showToast('Esta guia não tem PDF para imprimir.', 'error');
     }
+  } catch (e) {
+    showToast('Erro: ' + e.message, 'error');
+  } finally {
+    setLoading(btn, false);
+  }
+}
+
+async function emitirFaltante(i, btn) {
+  const g = _gsItens[i];
+  if (!confirm(`Emitir de novo a guia ${g.receita_codigo === '100129' ? 'FCP' : 'DIFAL'} da NF ${g.n_nf} (${g.uf}) de ${fmt(g.valor)}? Só a guia que falta é emitida. É uma guia real.`)) return;
+  setLoading(btn, true, 'Emitindo…');
+  try {
+    const res = await fetch(`/api/bimer/notas/${g.nota_bimer.id}/emitir`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(apiErro(data));
+    showToast(data.situacao === 'emitida' ? 'Guia emitida.' : 'Não emitida: ' + (data.motivo || data.situacao),
+              data.situacao === 'emitida' ? 'success' : 'error');
+    carregarGuias();
   } catch (e) {
     showToast('Erro: ' + e.message, 'error');
   } finally {
