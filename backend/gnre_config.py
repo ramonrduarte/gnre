@@ -101,6 +101,9 @@ def _parse(xml: str) -> dict:
         "exige_valor_fecp": _txt(rec, "exigeValorFecp") == "S",
         "campos_extras": campos,
         "aceita_pix": _txt(rec, "aceitaPgPix") == "S",
+        # 0 = simples, 1 = múltiplos documentos de origem, 2 = múltiplas receitas
+        "tipos_gnre": [(t.text or "").strip() for t in rec.iter(_G + "tipoGnre")],
+        "tipos_gnre_uf": [(t.text or "").strip() for t in tc.findall(f"{_G}tiposGnreDaUF/{_G}tipoGnre")],
     }
 
 
@@ -132,7 +135,9 @@ def obter_config(uf: str, receita: str, cert: tuple[str, str] | None, forcar: bo
     chave = f"{_TP_AMB}-{uf}-{receita}"
     cache = _carregar_cache()
     item = cache.get(chave)
-    if item and not forcar and time.time() - item["ts"] < _CACHE_TTL:
+    # cache gravado antes de existir "tipos_gnre" é tratado como vencido
+    atual = item and (not item["cfg"].get("existe") or "tipos_gnre" in item["cfg"])
+    if item and atual and not forcar and time.time() - item["ts"] < _CACHE_TTL:
         return item["cfg"]
     if not cert:
         return item["cfg"] if item else None

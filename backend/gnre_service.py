@@ -138,25 +138,8 @@ def _valor_campo_extra(ce: dict, dados: NFeDados, emi_date: date, data_pag: date
     return ""
 
 
-def _build_gnre_xml(
-    dados: NFeDados,
-    receita: str,
-    valor: Decimal,
-    data_pag: date,
-    fecp_valor: Decimal | None = None,
-    cfg: dict | None = None,
-) -> str:
-    """
-    Monta XML TLote_GNRE versao="2.00".
-
-    cfg: regras da receita na UF obtidas do GnreConfigUF (gnre_config.obter_config).
-         Sem cfg (sem certificado / portal indisponível) usa a tabela estática UF_DIFAL_CONFIG.
-    dados.opcoes_gnre pode sobrescrever: detalhamento_receita, produto, convenio, campos_extras.
-
-    Ordem dos elementos de <item> conforme dados_gnre_v2.00.xsd:
-      receita, detalhamentoReceita, documentoOrigem, produto, referencia,
-      dataVencimento, valor, convenio, contribuinteDestinatario, camposExtras
-    """
+def _regras_item(dados: NFeDados, receita: str, data_pag: date, cfg: dict | None) -> dict:
+    """Regras de preenchimento de um item (receita) da guia: GnreConfigUF ou a tabela estática."""
     emit = dados.emitente
     dest = dados.destinatario
     dest_uf = dados.uf_dest.upper()
@@ -242,31 +225,21 @@ def _build_gnre_xml(
             if val or ce["obrig"]:
                 campos_preenchidos.append((ce["codigo"], val))
 
-    root = etree.Element("TLote_GNRE", versao="2.00", xmlns=_GNRE_NS)
-    guias = _el(root, "guias")
-    guide = etree.SubElement(guias, "TDadosGNRE", versao="2.00")
+    return dict(tipo_doc=tipo_doc, doc_val=doc_val, exige_periodo=exige_periodo, periodo=periodo, parcela=parcela,
+                detalhamento=detalhamento, produto=produto, exige_dest=exige_dest, convenio=convenio,
+                fecp_mesmo_guia=fecp_mesmo_guia, tipo_valor=tipo_valor, campos_preenchidos=campos_preenchidos,
+                emi_date=emi_date)
 
-    _el(guide, "ufFavorecida", dest_uf)
-    _el(guide, "tipoGnre", "0")
 
-    # ── Emitente ─────────────────────────────────────────────────────────────
-    emit_el = _el(guide, "contribuinteEmitente")
-    ident = _el(emit_el, "identificacao")
-    _el(ident, "CNPJ", _digits(emit.cnpj))
-    # IE NÃO é enviada: a IE do emitente é do estado de origem (RS, SP, etc.),
-    # não da UF favorecida. Enviar causa erro 700 "INSCRICAO ESTADUAL NAO CADASTRADA".
-    _el(emit_el, "razaoSocial", emit.razao_social.strip()[:60])
-    addr_parts = [p.strip() for p in [end.logradouro, end.numero, end.bairro] if p and p.strip()]
-    _el(emit_el, "endereco", " ".join(addr_parts)[:60] if addr_parts else "")
-    mun_cod = _municipio_5dig(end.municipio_codigo)
-    if mun_cod:
-        _el(emit_el, "municipio", mun_cod)
-    _el(emit_el, "uf", end.uf)
-    if end.cep:
-        _el(emit_el, "cep", _digits(end.cep))
-
-    # ── Item ──────────────────────────────────────────────────────────────────
-    item = _el(_el(guide, "itensGNRE"), "item")
+def _add_item(itens_el: etree._Element, dados: NFeDados, receita: str, valor: Decimal, data_pag: date,
+              r: dict, fecp_valor: Decimal | None = None) -> Decimal:
+    """Acrescenta um <item> à guia e devolve o valor que ele soma ao valorGNRE."""
+    dest = dados.destinatario
+    tipo_doc, doc_val, detalhamento, produto = r["tipo_doc"], r["doc_val"], r["detalhamento"], r["produto"]
+    exige_periodo, periodo, parcela, emi_date = r["exige_periodo"], r["periodo"], r["parcela"], r["emi_date"]
+    tipo_valor, fecp_mesmo_guia, convenio, exige_dest = r["tipo_valor"], r["fecp_mesmo_guia"], r["convenio"], r["exige_dest"]
+    campos_preenchidos = r["campos_preenchidos"]
+    item = _el(itens_el, "item")
     _el(item, "receita", receita)
     if detalhamento:
         _el(item, "detalhamentoReceita", detalhamento)
@@ -312,8 +285,66 @@ def _build_gnre_xml(
             _el(ce_el, "codigo", cod)
             _el(ce_el, "valor", val)
 
+    return valor + (fecp_valor or Decimal("0")) if fecp_mesmo_guia else valor
+
+
+def _build_gnre_xml(
+    dados: NFeDados,
+    receita: str,
+    valor: Decimal,
+    data_pag: date,
+    fecp_valor: Decimal | None = None,
+    cfg: dict | None = None,
+    extras: list[tuple[str, Decimal, dict | None]] | None = None,
+) -> str:
+    """
+    Monta XML TLote_GNRE versao="2.00".
+
+    extras: outras receitas na MESMA guia [(receita, valor, cfg)] → tipoGnre 2 (Múltiplas Receitas),
+            só para UF/receitas que habilitam o tipo 2 no GnreConfigUF (ex.: DIFAL + FCP em AL e PE).
+
+    cfg: regras da receita na UF obtidas do GnreConfigUF (gnre_config.obter_config).
+         Sem cfg (sem certificado / portal indisponível) usa a tabela estática UF_DIFAL_CONFIG.
+    dados.opcoes_gnre pode sobrescrever: detalhamento_receita, produto, convenio, campos_extras.
+
+    Ordem dos elementos de <item> conforme dados_gnre_v2.00.xsd:
+      receita, detalhamentoReceita, documentoOrigem, produto, referencia,
+      dataVencimento, valor, convenio, contribuinteDestinatario, camposExtras
+    """
+    emit = dados.emitente
+    end = emit.endereco
+    dest_uf = dados.uf_dest.upper()
+    regras = [(receita, valor, _regras_item(dados, receita, data_pag, cfg), fecp_valor)]
+    regras += [(rc, v, _regras_item(dados, rc, data_pag, c), None) for rc, v, c in (extras or [])]
+
+    root = etree.Element("TLote_GNRE", versao="2.00", xmlns=_GNRE_NS)
+    guias = _el(root, "guias")
+    guide = etree.SubElement(guias, "TDadosGNRE", versao="2.00")
+
+    _el(guide, "ufFavorecida", dest_uf)
+    _el(guide, "tipoGnre", "2" if extras else "0")
+
+    # ── Emitente ─────────────────────────────────────────────────────────────
+    emit_el = _el(guide, "contribuinteEmitente")
+    ident = _el(emit_el, "identificacao")
+    _el(ident, "CNPJ", _digits(emit.cnpj))
+    # IE NÃO é enviada: a IE do emitente é do estado de origem (RS, SP, etc.),
+    # não da UF favorecida. Enviar causa erro 700 "INSCRICAO ESTADUAL NAO CADASTRADA".
+    _el(emit_el, "razaoSocial", emit.razao_social.strip()[:60])
+    addr_parts = [p.strip() for p in [end.logradouro, end.numero, end.bairro] if p and p.strip()]
+    _el(emit_el, "endereco", " ".join(addr_parts)[:60] if addr_parts else "")
+    mun_cod = _municipio_5dig(end.municipio_codigo)
+    if mun_cod:
+        _el(emit_el, "municipio", mun_cod)
+    _el(emit_el, "uf", end.uf)
+    if end.cep:
+        _el(emit_el, "cep", _digits(end.cep))
+
+    # ── Itens ─────────────────────────────────────────────────────────────────
+    itens_el = _el(guide, "itensGNRE")
+    valor_total = sum((_add_item(itens_el, dados, rc, v, data_pag, r, fv) for rc, v, r, fv in regras), Decimal("0"))
+
     # ── Totais do TDadosGNRE ─────────────────────────────────────────────────
-    valor_total = valor + (fecp_valor or Decimal("0")) if fecp_mesmo_guia else valor
     _el(guide, "valorGNRE", f"{valor_total:.2f}")
     _el(guide, "dataPagamento", data_pag.strftime("%Y-%m-%d"))
 
@@ -655,9 +686,11 @@ def gerar_gnre(
     cert_paths: tuple[str, str] | None = None,
     fecp_valor: Decimal | None = None,
     cfg: dict | None = None,
+    extras: list[tuple[str, Decimal, dict | None]] | None = None,
 ) -> GuiaGerada:
     """
     Gera uma guia GNRE via WebService.
+    extras: outras receitas no mesmo guia [(receita, valor, cfg)] — tipoGnre 2 (ex.: FCP em AL/PE).
     cert_paths: (cert.pem, key.pem) da empresa — tem prioridade sobre .env global.
     fecp_valor: valor FCP para inclusão no mesmo guia (UFs com exigeValorFecp=S).
     cfg: regras da UF/receita (gnre_config.obter_config); None usa a tabela estática.
@@ -668,9 +701,11 @@ def gerar_gnre(
     # FCP no mesmo guia: o valor a pagar (valorGNRE) é DIFAL + FCP — é esse que a guia e o título mostram
     valor_item = valor
     valor = valor + fecp_valor if fecp_valor and fecp_valor > Decimal("0") else valor
+    valor = valor + sum((v for _, v, _ in (extras or [])), Decimal("0"))
 
     try:
-        xml_str = _build_gnre_xml(dados, receita, valor_item, data_pag, fecp_valor=fecp_valor, cfg=cfg)
+        xml_str = _build_gnre_xml(dados, receita, valor_item, data_pag, fecp_valor=fecp_valor, cfg=cfg,
+                                  extras=extras)
     except ValueError as exc:
         # Falta informação que a UF exige (detalhamento, produto, campo extra...)
         return GuiaGerada(

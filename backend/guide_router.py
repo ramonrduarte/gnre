@@ -117,6 +117,23 @@ def _gerar_gnres(
     else:
         fecp_mesmo_guia = (UF_DIFAL_CONFIG.get(uf_dest) or {}).get("fecp_mesmo_guia", False)
 
+    # UFs que habilitam "Múltiplas Receitas" (tipoGnre 2) nas duas receitas (ex.: AL, PE):
+    # DIFAL e FCP saem numa guia só, com dois itens.
+    if (fecp_val > Decimal("0") and difal_val > Decimal("0") and not fecp_mesmo_guia
+            and cfg_difal is not None and "2" in (cfg_difal.get("tipos_gnre") or [])):
+        cfg_fcp_unica = obter_config(uf_dest, _RECEITA_FCP, cert)
+        if cfg_fcp_unica and cfg_fcp_unica.get("existe") and "2" in (cfg_fcp_unica.get("tipos_gnre") or []):
+            return [gerar_gnre(
+                dados,
+                receita=_RECEITA_DIFAL,
+                descricao=f"ICMS DIFAL + FCP EC 87/2015 – {uf_dest}",
+                valor=difal_val,
+                data_pag=data_pag,
+                cert_paths=cert_paths,
+                cfg=cfg_difal,
+                extras=[(_RECEITA_FCP, fecp_val, cfg_fcp_unica)],
+            )]
+
     # Cada guia espera ≥30s pelo resultado no portal: DIFAL e FCP rodam em paralelo
     jobs: list = []
     if difal_val > Decimal("0"):
