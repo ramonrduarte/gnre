@@ -253,6 +253,10 @@
   .guias-table tbody tr { cursor: pointer; transition: background .12s; }
   .guias-table tbody tr:hover td { background: #f7f9fd; }
   .guias-table tbody tr:last-child td { border-bottom: 0; }
+  #tab-bimer .gs-acoes { flex-direction: column; align-items: flex-end; gap: .3rem; }
+  #tab-bimer .guias-table tbody tr { cursor: default; }
+  #tab-bimer .bm-guias { min-width: 170px; max-width: 260px; }
+  #tab-bimer .guias-table .gs-msg { color: var(--muted); }
   .guias-table .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; font-weight: 600; }
   .guias-table .gs-nf { white-space: nowrap; font-weight: 650; }
   .guias-table .gs-sub { display: block; font-size: .74rem; color: var(--muted); font-weight: 400; }
@@ -495,6 +499,7 @@
     <nav class="nav" aria-label="Menu principal">
       <div class="nav-group">Acompanhar</div>
       <button class="tab-btn active" data-tab="tab-guias"><svg class="ic"><use href="#i-receipt"/></svg>Guias emitidas</button>
+      <button class="tab-btn" data-tab="tab-bimer"><svg class="ic"><use href="#i-database"/></svg>Notas do Bimer</button>
       <div class="nav-group">Emitir guia</div>
       <button class="tab-btn" data-tab="tab-xml"><svg class="ic"><use href="#i-file-up"/></svg>Importar XML da NF-e</button>
       <button class="tab-btn" data-tab="tab-manual"><svg class="ic"><use href="#i-pen"/></svg>Digitar dados da nota</button>
@@ -580,6 +585,111 @@
         </table>
       </div>
       <div class="table-foot" id="gs-foot"></div>
+    </div>
+  </section>
+
+  <!-- ── Notas do Bimer ───────────────────────────────────────────── -->
+  <section id="tab-bimer" class="tab-panel">
+    <div class="page-head">
+      <div>
+        <h1>Notas do Bimer</h1>
+        <p>Vendas para consumidor final de outro estado lidas do Bimer. A guia sai só para NF-e autorizada, não cancelada, de saída, interestadual e para não contribuinte, conforme o XML da SEFAZ.</p>
+      </div>
+      <div class="head-actions">
+        <button class="btn btn-secondary" data-admin onclick="document.getElementById('bm-config').toggleAttribute('hidden')"><svg class="ic"><use href="#i-key"/></svg>Configurar</button>
+        <button class="btn btn-primary" data-admin onclick="bimerCicloAgora(this)"><svg class="ic"><use href="#i-refresh"/></svg>Ler o Bimer agora</button>
+      </div>
+    </div>
+
+    <div id="bm-status" style="margin-bottom:1rem"></div>
+    <div id="bm-alertas"></div>
+
+    <div class="card" id="bm-config" data-admin hidden>
+      <h2><svg class="ic"><use href="#i-key"/></svg>Configuração da integração</h2>
+      <div class="grid" style="margin-bottom:1rem">
+        <div class="field">
+          <label for="bm-modo">Emissão das guias</label>
+          <select id="bm-modo">
+            <option value="desligado">Desligada</option>
+            <option value="assistido">Assistida — lista as notas e alguém clica em emitir</option>
+            <option value="automatico">Automática — emite sozinho após a carência</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="bm-inicio">Notas emitidas a partir de</label>
+          <input type="date" id="bm-inicio">
+          <span class="hint">Notas anteriores não são lidas (evita emitir guias antigas).</span>
+        </div>
+        <div class="field">
+          <label for="bm-carencia">Carência após a autorização (min)</label>
+          <input type="number" id="bm-carencia" min="0" max="1440" value="60">
+          <span class="hint">Metade dos cancelamentos acontece nos primeiros 40 min.</span>
+        </div>
+      </div>
+      <h3 style="margin:.4rem 0 .8rem;font-size:.95rem">Título a pagar no Bimer</h3>
+      <div class="grid" style="margin-bottom:1rem">
+        <div class="field">
+          <label for="bm-titulos">Lançamento do título</label>
+          <select id="bm-titulos">
+            <option value="desligado">Desligado</option>
+            <option value="automatico">Automático — lança cada guia gerada pela API do Bimer</option>
+          </select>
+          <span class="hint" id="bm-api-hint"></span>
+        </div>
+        <div class="field">
+          <label for="bm-pessoa-busca">Fornecedor do título</label>
+          <div style="display:flex;gap:.4rem">
+            <input id="bm-pessoa-busca" placeholder="Nome ou código (mín. 3 letras)" onkeydown="if (event.key === 'Enter') bimerBuscarPessoa()">
+            <button class="btn btn-secondary" onclick="bimerBuscarPessoa()">Buscar</button>
+          </div>
+          <select id="bm-pessoa" style="margin-top:.4rem"></select>
+          <span class="hint">Precisa ter a categoria Fornecedor no Bimer.</span>
+        </div>
+        <div class="field">
+          <label for="bm-forma">Forma de pagamento</label>
+          <select id="bm-forma"></select>
+        </div>
+        <div class="field">
+          <label for="bm-nat-difal">Natureza — DIFAL</label>
+          <select id="bm-nat-difal"></select>
+        </div>
+        <div class="field">
+          <label for="bm-nat-fcp">Natureza — FCP</label>
+          <select id="bm-nat-fcp"></select>
+        </div>
+      </div>
+      <div class="info-box" style="margin-bottom:1rem">
+        <svg class="ic"><use href="#i-alert"/></svg>
+        <span>Número do título: <strong>NF{número}-{UF}-D</strong> (DIFAL) ou <strong>-F</strong> (FCP), com o código de barras, o vencimento da guia e, na observação, a chave da NF-e e o nº de controle da guia.
+          Antes de lançar, o sistema procura esse número no Bimer: nunca lança duas vezes. Só guias de produção recebem título.</span>
+      </div>
+      <button class="btn btn-primary" onclick="bimerSalvarConfig(this)">Salvar configuração</button>
+    </div>
+
+    <div class="chips" id="bm-chips"></div>
+    <div class="card filters">
+      <div class="field search">
+        <label for="bm-busca">Buscar</label>
+        <div class="search">
+          <svg class="ic ic-sm"><use href="#i-search"/></svg>
+          <input id="bm-busca" placeholder="Nº da NF, chave ou destinatário" onkeydown="if (event.key === 'Enter') carregarBimer()">
+        </div>
+      </div>
+    </div>
+
+    <div class="card table-card">
+      <div class="guias-wrap">
+        <table class="guias-table">
+          <thead>
+            <tr>
+              <th>Autorizada em</th><th>NF-e</th><th>UF</th><th>Destinatário</th><th class="num">DIFAL + FCP</th>
+              <th>Situação</th><th>Guias e título</th><th style="text-align:right">Ações</th>
+            </tr>
+          </thead>
+          <tbody id="bm-body"><tr><td colspan="8" class="gs-vazio">Carregando…</td></tr></tbody>
+        </table>
+      </div>
+      <div class="table-foot" id="bm-foot"></div>
     </div>
   </section>
 
@@ -1161,6 +1271,7 @@ function switchTab(tabId) {
   if (tabId === 'tab-manual') carregarEmpresasEmitente();
   if (tabId === 'tab-acesso') carregarAcesso();
   if (tabId === 'tab-backup') carregarBackup();
+  if (tabId === 'tab-bimer') carregarBimer();
   window.scrollTo({ top: 0 });
 }
 
@@ -1482,7 +1593,7 @@ function renderGuias() {
         <td style="white-space:nowrap">${g.receita_codigo === '100129' ? 'FCP' : 'DIFAL'}<span class="gs-sub">${esc(g.tipo)} ${esc(g.receita_codigo || '')}</span></td>
         <td class="num">${fmt(g.valor)}</td>
         <td style="white-space:nowrap">${esc(g.data_vencimento || '')}</td>
-        <td>${badgeGuia(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}</td>
+        <td>${badgeGuia(g)}${alertaNotaBimer(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}${tituloHtml(g.titulo_bimer)}</td>
         <td onclick="event.stopPropagation()"><div class="gs-acoes">
           ${podeImprimir(g) ? `<button class="btn btn-primary btn-sm" onclick="imprimirGuia(${i}, this)">${ic('printer', 'ic-sm')}Imprimir</button>` : ''}
           ${g.linha_digitavel ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>` : ''}
@@ -1494,6 +1605,14 @@ function renderGuias() {
     ? `<span>Mostrando ${_gsItens.length} de ${_gsTotal} guia(s)</span>
        ${_gsItens.length < _gsTotal ? '<button class="btn btn-secondary btn-sm" onclick="carregarGuias(true)">Carregar mais</button>' : ''}`
     : '';
+}
+
+function alertaNotaBimer(g) {
+  const n = g.nota_bimer;
+  if (!n) return '';
+  if (n.cancelada) return ' <span class="guide-badge badge-erro">NF cancelada — não pagar</span>';
+  if (n.devolvida) return ' <span class="guide-badge badge-vencida">Venda devolvida</span>';
+  return '';
 }
 
 function podeImprimir(g) {
@@ -1600,6 +1719,11 @@ function abrirDrawer(i) {
       ${linha('Recibo do lote', g.numero_recibo, true)}
       ${linha('Emitida em', g.criado_em)}
       ${linha('Ambiente', g.ambiente === 'producao' ? 'Produção' : 'Homologação (testes)')}
+      ${g.titulo_bimer ? linha('Título no Bimer', g.titulo_bimer.situacao === 'lancado'
+          ? `${g.titulo_bimer.numero}${g.titulo_bimer.pago ? ' — pago em ' + g.titulo_bimer.baixado_em : ' — em aberto'}${g.titulo_bimer.excluido_no_bimer ? ' (excluído no Bimer)' : ''}`
+          : 'erro: ' + (g.titulo_bimer.mensagem || '')) : ''}
+      ${g.nota_bimer && g.nota_bimer.cancelada ? linha('NF-e no Bimer', 'CANCELADA — não pagar esta guia') : ''}
+      ${g.nota_bimer && g.nota_bimer.devolvida ? linha('Devolução', `em ${g.nota_bimer.devolucao_em || '?'}${g.nota_bimer.valor_devolvido ? ' · DIFAL devolvido ' + fmt(g.nota_bimer.valor_devolvido) : ''} — pedir restituição à UF`) : ''}
     </dl>`;
   document.getElementById('dr-foot').innerHTML = `
     ${podeImprimir(g) ? `<button class="btn btn-primary" onclick="imprimirGuia(${i}, this)">${ic('printer')}Imprimir</button>` : ''}
@@ -1764,6 +1888,234 @@ function fmtBytes(n) {
   if (n < 1024) return `${n} B`;
   if (n < 1024 * 1024) return `${(n / 1024).toFixed(1)} KB`;
   return `${(n / 1024 / 1024).toFixed(1)} MB`;
+}
+
+// ── Notas do Bimer ─────────────────────────────────────────────────────────────
+let _bmItens = [], _bmTotal = 0, _bmFiltro = { situacao: '', alerta: '' }, _bmEstado = null, _bmCadastros = false;
+const _BM_SIT = {
+  aguardando: ['badge-pendente', 'Aguardando carência'],
+  pendente: ['badge-pendente', 'Falta emitir'],
+  emitida: ['badge-gerada', 'Guia emitida'],
+  ignorada: ['', 'Sem guia'],
+  erro: ['badge-erro', 'Erro'],
+};
+const _bmAdmin = () => !document.body.classList.contains('perfil-operador');
+
+async function carregarBimer(append = false) {
+  const p = new URLSearchParams({ limite: 100, offset: append ? _bmItens.length : 0 });
+  if (_bmFiltro.situacao) p.set('situacao', _bmFiltro.situacao);
+  if (_bmFiltro.alerta) p.set('alerta', _bmFiltro.alerta);
+  const busca = document.getElementById('bm-busca').value.trim();
+  if (busca) p.set('busca', busca);
+  try {
+    const [rEst, rNotas] = await Promise.all([fetch('/api/bimer/estado'), fetch('/api/bimer/notas?' + p)]);
+    const est = await rEst.json(), notas = await rNotas.json();
+    if (!rEst.ok) throw new Error(apiErro(est));
+    if (!rNotas.ok) throw new Error(apiErro(notas));
+    _bmEstado = est;
+    _bmItens = append ? _bmItens.concat(notas.itens) : notas.itens;
+    _bmTotal = notas.total;
+    renderBimerEstado();
+    renderBimer();
+  } catch (e) {
+    document.getElementById('bm-body').innerHTML = `<tr><td colspan="8" class="gs-vazio">Erro ao carregar: ${esc(e.message)}</td></tr>`;
+  }
+}
+
+function renderBimerEstado() {
+  const e = _bmEstado, c = e.config, u = e.ultimo_ciclo || {};
+  const modo = { desligado: 'desligada', assistido: 'assistida', automatico: 'automática' }[c.modo];
+  const partes = [
+    `Emissão <strong>${modo}</strong>${c.data_inicio ? ` (notas desde ${c.data_inicio.split('-').reverse().join('/')})` : ''}`,
+    `títulos no Bimer <strong>${c.titulos === 'automatico' ? 'automáticos' : 'desligados'}</strong>`,
+    u.fim ? `última leitura ${esc(u.fim)}` : 'ainda sem leitura',
+  ];
+  const falta = [];
+  if (!e.sql_configurado) falta.push('acesso ao SQL do Bimer (BIMER_SQL_*) não configurado');
+  if (c.titulos === 'automatico' && !e.api_configurada) falta.push('usuário da API do Bimer (BIMER_API_*) não configurado');
+  if (c.titulos === 'automatico' && !c.pessoa_id) falta.push('fornecedor dos títulos não escolhido');
+  document.getElementById('bm-status').innerHTML = `
+    <div class="info-box ${c.modo === 'desligado' || falta.length ? '' : 'ok'}">${ic(falta.length ? 'alert' : 'check')}
+      <span>${partes.join(' · ')}${falta.length ? `<br><strong>Atenção:</strong> ${falta.map(esc).join('; ')}.` : ''}
+      ${(u.erros || []).length ? `<br><strong>Erros na última leitura:</strong> ${u.erros.map(esc).join(' | ')}` : ''}</span>
+    </div>`;
+  const a = e.alertas, avisos = [];
+  if (a.canceladas_com_guia) avisos.push(`<button class="chip" onclick="bimerFiltrar('', 'cancelada')"><span class="dot" style="background:var(--bad)"></span>NF cancelada com guia emitida — não pagar<span class="n">${a.canceladas_com_guia}</span></button>`);
+  if (a.devolvidas_com_guia) avisos.push(`<button class="chip" onclick="bimerFiltrar('', 'devolvida')"><span class="dot" style="background:var(--late)"></span>Venda devolvida com guia — pedir restituição<span class="n">${a.devolvidas_com_guia}</span></button>`);
+  if (a.titulos_com_erro) avisos.push(`<span class="chip"><span class="dot" style="background:var(--bad)"></span>Títulos com erro no Bimer<span class="n">${a.titulos_com_erro}</span></span>`);
+  document.getElementById('bm-alertas').innerHTML = avisos.length ? `<div class="chips">${avisos.join('')}</div>` : '';
+  const ct = e.contagem || {}, total = Object.values(ct).reduce((x, y) => x + y, 0);
+  const chips = [['', 'Todas', null, total], ['pendente', 'Falta emitir', 'var(--warn)'], ['aguardando', 'Aguardando carência', 'var(--warn)'],
+    ['emitida', 'Guia emitida', 'var(--ok)'], ['erro', 'Erro', 'var(--bad)'], ['ignorada', 'Sem guia', '#94a3b8']];
+  document.getElementById('bm-chips').innerHTML = chips
+    .filter(([st]) => !st || ct[st] || st === _bmFiltro.situacao)
+    .map(([st, label, cor, n]) => `<button class="chip ${st === _bmFiltro.situacao && !_bmFiltro.alerta ? 'active' : ''}" onclick="bimerFiltrar('${st}', '')">
+        ${cor ? `<span class="dot" style="background:${cor}"></span>` : ''}${label}<span class="n">${n ?? (ct[st] || 0)}</span></button>`).join('');
+  if (_bmAdmin()) preencherConfigBimer(e);
+}
+
+function bimerFiltrar(situacao, alerta) {
+  _bmFiltro = { situacao, alerta };
+  carregarBimer();
+}
+
+function tituloHtml(t) {
+  if (!t) return '';
+  if (t.situacao === 'erro') return `<span class="gs-msg" title="${esc(t.mensagem || '')}">Título com erro: ${esc(t.mensagem || '')}</span>`;
+  const pago = t.pago ? ` · <strong style="color:var(--ok)">pago ${esc(t.baixado_em)}</strong>` : '';
+  return `<span class="gs-sub">Título ${esc(t.numero)}${t.excluido_no_bimer ? ' (excluído no Bimer)' : ''}${pago}</span>`;
+}
+
+function renderBimer() {
+  const body = document.getElementById('bm-body');
+  if (!_bmItens.length) {
+    body.innerHTML = `<tr><td colspan="8" class="gs-vazio">${ic('inbox', 'ic-lg')}<strong>Nenhuma nota</strong>
+      ${_bmEstado && _bmEstado.config.modo === 'desligado' ? 'A leitura do Bimer está desligada. Um administrador liga em Configurar.' : 'As notas aparecem aqui depois da leitura do Bimer (a cada 10 min).'}</td></tr>`;
+  } else {
+    body.innerHTML = _bmItens.map((n, i) => {
+      const [cls, label] = _BM_SIT[n.situacao] || ['', n.situacao];
+      const alertas = [
+        n.cancelada && n.situacao === 'emitida' ? '<span class="guide-badge badge-erro">NF cancelada — não pagar</span>' : '',
+        n.devolvida ? `<span class="guide-badge badge-vencida" title="Lote ${esc(n.lotes_devolucao || '')}">Devolvida ${esc(n.devolucao_em ? n.devolucao_em.slice(0, 10) : '')}${n.valor_devolvido ? ' · ' + fmt(n.valor_devolvido) : ''}</span>` : '',
+      ].join(' ');
+      const guias = n.guias.map(g => `<div>${g.receita_codigo === '100129' || g.receita_codigo === '103-0' ? 'FCP' : 'DIFAL'} ${fmt(g.valor)}
+          · ${esc(g.status)}${g.vencimento ? ' · venc. ' + esc(g.vencimento) : ''}${tituloHtml(g.titulo)}
+          ${_bmAdmin() && g.status === 'gerada' && (!g.titulo || g.titulo.situacao === 'erro') && _bmEstado.config.pessoa_id
+            ? `<button class="btn btn-secondary btn-sm" onclick="bimerLancarTitulo(${g.id}, this)">Lançar título</button>` : ''}</div>`).join('');
+      const pode = ['pendente', 'aguardando', 'erro'].includes(n.situacao);
+      return `<tr>
+        <td style="white-space:nowrap">${esc((n.autorizada_em || '').slice(0, 10))}<span class="gs-sub">${esc((n.autorizada_em || '').slice(11))}</span></td>
+        <td class="gs-nf">NF ${esc(n.n_nf || '')}${n.serie ? `<span class="gs-sub">série ${esc(n.serie)}</span>` : ''}</td>
+        <td><span class="uf-tag">${esc(n.uf_dest || '')}</span></td>
+        <td>${esc(n.destinatario || '')}</td>
+        <td class="num">${fmt(n.valor_difal + n.valor_fcp)}<span class="gs-sub">${n.valor_fcp ? 'FCP ' + fmt(n.valor_fcp) : ''}</span></td>
+        <td><span class="guide-badge ${cls}">${esc(label)}</span> ${alertas}${n.motivo ? `<span class="gs-msg" title="${esc(n.motivo)}">${esc(n.motivo)}</span>` : ''}</td>
+        <td class="bm-guias" style="font-size:.82rem">${guias || '—'}</td>
+        <td><div class="gs-acoes">
+          ${pode ? `<button class="btn btn-primary btn-sm" onclick="bimerEmitir(${i}, this)">Emitir guia</button>
+                    <button class="btn btn-secondary btn-sm" title="Não emitir guia para esta nota" onclick="bimerIgnorar(${i}, this)">Ignorar</button>` : ''}
+          ${n.guias.length ? `<button class="btn btn-secondary btn-sm" onclick="verGuiasDaNota('${esc(n.chave_nfe)}')">Ver guias</button>` : ''}
+        </div></td>
+      </tr>`;
+    }).join('');
+  }
+  document.getElementById('bm-foot').innerHTML = _bmTotal
+    ? `<span>Mostrando ${_bmItens.length} de ${_bmTotal} nota(s)</span>
+       ${_bmItens.length < _bmTotal ? '<button class="btn btn-secondary btn-sm" onclick="carregarBimer(true)">Carregar mais</button>' : ''}`
+    : '';
+}
+
+function verGuiasDaNota(chave) {
+  switchTab('tab-guias');
+  document.getElementById('gs-busca').value = chave;
+  carregarGuias();
+}
+
+async function bimerEmitir(i, btn) {
+  const n = _bmItens[i];
+  if (!confirm(`Emitir a guia DIFAL da NF ${n.n_nf} (${n.uf_dest}) de ${fmt(n.valor_difal + n.valor_fcp)}? É uma guia real.`)) return;
+  setLoading(btn, true, 'Emitindo…');
+  try {
+    const res = await fetch(`/api/bimer/notas/${n.id}/emitir`, { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(apiErro(data));
+    showToast(data.situacao === 'emitida' ? 'Guia emitida.' : 'Não emitida: ' + (data.motivo || data.situacao), data.situacao === 'emitida' ? 'success' : 'error');
+  } catch (e) {
+    showToast('Erro: ' + e.message, 'error');
+  } finally {
+    setLoading(btn, false);
+    carregarBimer();
+  }
+}
+
+async function bimerIgnorar(i, btn) {
+  const n = _bmItens[i];
+  if (!confirm(`Não emitir guia para a NF ${n.n_nf}?`)) return;
+  await enviarJSON(`/api/bimer/notas/${n.id}/ignorar`, 'POST', null, btn, () => { showToast('Nota ignorada.'); carregarBimer(); });
+}
+
+async function bimerLancarTitulo(guiaId, btn) {
+  await enviarJSON(`/api/bimer/titulos/${guiaId}/lancar`, 'POST', null, btn, t => {
+    showToast(t.situacao === 'lancado' ? `Título ${t.numero} lançado no Bimer.` : 'Erro: ' + t.mensagem, t.situacao === 'lancado' ? 'success' : 'error');
+    carregarBimer();
+  });
+}
+
+async function bimerCicloAgora(btn) {
+  setLoading(btn, true, 'Lendo o Bimer…');
+  try {
+    const res = await fetch('/api/bimer/ciclo', { method: 'POST' });
+    const data = await res.json();
+    if (!res.ok) throw new Error(apiErro(data));
+    const imp = data.importacao || {}, fila = data.fila || {};
+    showToast(data.erros ? 'Leitura com erros: ' + data.erros.join(' | ')
+      : `Leitura concluída: ${imp.novas || 0} nota(s) nova(s), ${fila.emitidas || 0} guia(s) emitida(s).`, data.erros ? 'error' : 'success');
+  } catch (e) {
+    showToast('Erro: ' + e.message, 'error');
+  } finally {
+    setLoading(btn, false);
+    carregarBimer();
+  }
+}
+
+async function preencherConfigBimer(e) {
+  const c = e.config;
+  const set = (id, v) => { const el = document.getElementById(id); if (document.activeElement !== el) el.value = v ?? ''; };
+  set('bm-modo', c.modo); set('bm-inicio', c.data_inicio); set('bm-carencia', c.carencia_min); set('bm-titulos', c.titulos);
+  document.getElementById('bm-api-hint').textContent = e.api_configurada
+    ? 'Usuário da API do Bimer configurado.' : 'Falta configurar BIMER_API_USUARIO e BIMER_API_SENHA na stack.';
+  const pes = document.getElementById('bm-pessoa');
+  if (!pes.options.length || pes.dataset.carregado !== c.pessoa_id) {
+    pes.innerHTML = c.pessoa_id ? `<option value="${esc(c.pessoa_id)}">${esc(c.pessoa_nome || c.pessoa_id)}</option>` : '<option value="">— busque o fornecedor —</option>';
+    pes.dataset.carregado = c.pessoa_id;
+  }
+  if (_bmCadastros || !e.sql_configurado) return;
+  _bmCadastros = true;
+  try {
+    const [rn, rf] = await Promise.all([fetch('/api/bimer/cadastros/naturezas'), fetch('/api/bimer/cadastros/formas-pagamento')]);
+    const nat = await rn.json(), formas = await rf.json();
+    const opNat = '<option value="">(sem natureza)</option>' + nat.map(n => `<option value="${esc(n.id)}">${esc(n.classificacao)} ${esc(n.nome)}</option>`).join('');
+    document.getElementById('bm-nat-difal').innerHTML = opNat;
+    document.getElementById('bm-nat-fcp').innerHTML = opNat;
+    document.getElementById('bm-forma').innerHTML = formas.map(f => `<option value="${esc(f.id)}">${esc(f.nome)}</option>`).join('');
+    document.getElementById('bm-nat-difal').value = c.natureza_difal || '';
+    document.getElementById('bm-nat-fcp').value = c.natureza_fcp || '';
+    document.getElementById('bm-forma').value = c.forma_pagamento || '';
+  } catch (err) {
+    _bmCadastros = false;
+  }
+}
+
+async function bimerBuscarPessoa() {
+  const termo = document.getElementById('bm-pessoa-busca').value.trim();
+  if (termo.length < 3) { showToast('Digite pelo menos 3 letras.', 'error'); return; }
+  const res = await fetch('/api/bimer/cadastros/pessoas?termo=' + encodeURIComponent(termo));
+  const lista = await res.json();
+  if (!res.ok) { showToast('Erro: ' + apiErro(lista), 'error'); return; }
+  const sel = document.getElementById('bm-pessoa');
+  sel.innerHTML = lista.length
+    ? lista.map(p => `<option value="${esc(p.id)}" data-nome="${esc(p.nome)}">${esc(p.codigo)} · ${esc(p.nome)} (${esc(p.categorias || 'sem categoria')})</option>`).join('')
+    : '<option value="">Nenhuma pessoa encontrada</option>';
+  sel.dataset.carregado = '';
+}
+
+async function bimerSalvarConfig(btn) {
+  const sel = document.getElementById('bm-pessoa');
+  const op = sel.selectedOptions[0];
+  const body = {
+    modo: document.getElementById('bm-modo').value,
+    data_inicio: document.getElementById('bm-inicio').value || null,
+    carencia_min: Number(document.getElementById('bm-carencia').value || 0),
+    titulos: document.getElementById('bm-titulos').value,
+    pessoa_id: sel.value || '',
+    pessoa_nome: op ? (op.dataset.nome || op.textContent) : '',
+    natureza_difal: document.getElementById('bm-nat-difal').value || '',
+    natureza_fcp: document.getElementById('bm-nat-fcp').value || '',
+    forma_pagamento: document.getElementById('bm-forma').value || '',
+  };
+  if (body.modo === 'automatico' && !confirm('No modo automático o sistema emite guias reais sozinho, sem ninguém conferir. Continuar?')) return;
+  if (body.titulos === 'automatico' && !confirm('Com títulos automáticos o sistema grava títulos a pagar no Bimer para cada guia gerada. Continuar?')) return;
+  await enviarJSON('/api/bimer/config', 'PUT', body, btn, () => { showToast('Configuração salva.', 'success'); carregarBimer(); });
 }
 
 // ── Usuários e tokens ──────────────────────────────────────────────────────────

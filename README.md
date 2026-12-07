@@ -49,6 +49,9 @@ CREATE DATABASE gnre_db OWNER gnre_user;
 | `SP_DARE_AMBIENTE` | _(GNRE_AMBIENTE)_ | Ambiente da API DARE-SP: `1` produção, `2` homologação (DARE sem validade) |
 | `SP_DARE_API_KEY_PROD` / `SP_DARE_API_KEY_HML` | _(vazio)_ | Chaves da Web API DARE-ICMS, uma por ambiente. Sem a chave do ambiente, o sistema volta à automação do portal (CAPTCHA) |
 | `DUA_ES_AMBIENTE` | `1` | Ambiente do DUA-e ES, separado do GNRE. A SEFAZ-ES não tem homologação e não exige credenciamento (resposta de 23/10/2026): manter `1`. As guias do ES são sempre reais |
+| `BIMER_SQL_SERVIDOR` / `BIMER_SQL_PORTA` / `BIMER_SQL_BANCO` / `BIMER_SQL_USUARIO` / `BIMER_SQL_SENHA` | _(vazio)_ / `1433` / `CASADASFECHADURAS_nova` | Leitura do banco do Bimer para a integração (login só leitura: [docs/bimer-login-leitura.sql](docs/bimer-login-leitura.sql)). Sem servidor, a integração não roda |
+| `BIMER_API_URL` / `BIMER_API_USUARIO` / `BIMER_API_SENHA` | `http://192.168.0.60:8084` | Usuário da API do Bimer que lança o título a pagar de cada guia (permissão de incluir títulos a pagar). Usuário de aplicação (bimerapi): preencher também `BIMER_API_CLIENT_ID`, `BIMER_API_CLIENT_SECRET` e `BIMER_API_NONCE` (login em `/oauth/token`) |
+| `BIMER_INTERVALO_MIN` | `10` | De quantos em quantos minutos o sistema lê o Bimer. `0` desliga |
 | `SP_DARE_CODIGO_DIFAL` | `064-2` | Código de receita DARE para DIFAL no portal SP |
 | `SP_PLAYWRIGHT_TIMEOUT` | `30` | Timeout (segundos) para automação do portal SP |
 | `CERT_PATH` | _(vazio)_ | Caminho do cert.pem global (use o cadastro por empresa via UI) |
@@ -193,6 +196,33 @@ Liberada em 04/12/2026 pela SEFAZ-SP (contato: api_dare_icms@fazenda.sp.gov.br).
 
 A SEFAZ-ES confirmou (04/12/2026) que o certificado da empresa já tem cadeia válida nos servidores. Não há
 credenciamento nem homologação: as guias saem direto em produção (`DUA_ES_AMBIENTE=1`).
+
+---
+
+## Integração com o Bimer
+
+Aba **Notas do Bimer**. A cada `BIMER_INTERVALO_MIN` o sistema:
+
+1. **Lê no SQL do Bimer** (só leitura) as NF-e autorizadas (`Documento.StNFEletronica` I/U), não canceladas,
+   com DIFAL/FCP (`DocumentoItemValores`) e emitidas a partir da data de início configurada.
+2. **Decide pelo XML autorizado** (`DocumentoNFEletronica.DsXMLSEFAZImpresso`): cStat 100/150, saída (`tpNF=1`),
+   normal (`finNFe=1`), interestadual (`idDest=2`), consumidor final (`indFinal=1`), não contribuinte
+   (`indIEDest` 9 ou 2), UF destino diferente e `vICMSUFDest + vFCPUFDest > 0`. Devoluções, entradas, vendas a
+   contribuinte e vendas no RS ficam como "Sem guia" com o motivo.
+3. **Espera a carência** (padrão 60 min após a autorização) e confere de novo se a nota foi cancelada.
+   Modo **assistido**: a nota fica "Falta emitir" até alguém clicar. Modo **automático**: emite sozinho
+   (até 20 por leitura; erro tenta de novo até 3 vezes).
+4. **Acompanha** cancelamento e devolução por 120 dias. A NF de devolução não traz a chave da venda: o vínculo é
+   NF de devolução → `LoteDocDevolucao` → pedido de venda (`PedidoDeVendaItem_DocumentoItem`) ou documento → venda.
+   Guia de NF cancelada aparece como "NF cancelada — não pagar"; venda devolvida, como "pedir restituição".
+5. **Lança o título a pagar** de cada guia gerada em produção pela API do Bimer (`POST /api/titulosAPagar`):
+   número `NF{nº}-{UF}-D` (DIFAL) ou `-F` (FCP), fornecedor, natureza e forma de pagamento configurados na tela,
+   código de barras, vencimento da guia e, na observação, chave da NF-e e nº de controle da guia. Antes de lançar,
+   procura o número no `APagar`: nunca lança duas vezes. NF cancelada não recebe título. A API do Bimer não
+   exclui títulos: se precisar, exclua pela tela do Bimer.
+6. **Lê a baixa** do título no Bimer: a guia mostra "pago em dd/mm/aaaa".
+
+O XML da nota não é guardado no sistema de guias: é lido do Bimer na hora de emitir.
 
 ---
 

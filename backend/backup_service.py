@@ -28,7 +28,7 @@ from pathlib import Path
 from cryptography.fernet import Fernet, InvalidToken
 from sqlalchemy import Date, DateTime, Numeric, text
 
-from database import ApiToken, Configuracao, Empresa, Guia, Sessao, SessionLocal, Usuario, engine
+from database import ApiToken, BimerNota, BimerTitulo, Configuracao, Empresa, Guia, Sessao, SessionLocal, Usuario, engine
 
 logger = logging.getLogger(__name__)
 
@@ -39,7 +39,7 @@ _MAGIC = b"GNREBAK1"
 _NOME_OK = re.compile(r"^gnre-backup-\d{8}-\d{6}(-[a-z]+)?\.(zip|gnrebak)$")
 
 # Ordem de inserção na restauração (pais antes dos filhos)
-TABELAS = [Empresa, Usuario, ApiToken, Configuracao, Guia]
+TABELAS = [Empresa, Usuario, ApiToken, Configuracao, Guia, BimerNota, BimerTitulo]
 
 CONFIG_PADRAO = {
     "ativo": False,

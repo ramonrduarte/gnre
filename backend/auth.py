@@ -32,7 +32,8 @@ _PUBLICAS = {"/api/status", "/api/auth/estado", "/api/auth/login", "/api/auth/se
 # Rotas que o token de API (ERP) pode usar
 _PREFIXOS_TOKEN = ("/api/gerar/", "/api/guias", "/api/gnre/", "/api/uf", "/api/ufs")
 # Rotas só de administrador (além de qualquer escrita em /api/empresas)
-_PREFIXOS_ADMIN = ("/api/usuarios", "/api/tokens", "/api/backup")
+_PREFIXOS_ADMIN = ("/api/usuarios", "/api/tokens", "/api/backup",
+                   "/api/bimer/config", "/api/bimer/ciclo", "/api/bimer/cadastros", "/api/bimer/titulos/")
 
 
 # ── Hash de senha e de tokens ──────────────────────────────────────────────────

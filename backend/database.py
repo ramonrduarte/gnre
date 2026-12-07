@@ -146,6 +146,58 @@ class Configuracao(Base):
     atualizado_em = Column(DateTime, default=datetime.now, onupdate=datetime.now)
 
 
+class BimerNota(Base):
+    """
+    NF-e lida do Bimer para a emissão automática de guias (uma linha por nota).
+    situacao: aguardando (carência após a autorização) | pendente (modo assistido: falta clicar em emitir)
+              | emitida | ignorada (não precisa de guia; ver motivo) | erro
+    """
+    __tablename__ = "bimer_notas"
+
+    id = Column(Integer, primary_key=True)
+    chave_nfe = Column(String(44), unique=True, nullable=False, index=True)
+    id_documento = Column(String(20), nullable=False, index=True)
+    n_nf = Column(String(20), nullable=True)
+    serie = Column(String(5), nullable=True)
+    dh_emi = Column(String(30), nullable=True)
+    autorizada_em = Column(DateTime, nullable=True)
+    uf_dest = Column(String(2), nullable=True)
+    destinatario = Column(String(255), nullable=True)
+    valor_difal = Column(Numeric(15, 2), nullable=True)
+    valor_fcp = Column(Numeric(15, 2), nullable=True)
+    situacao = Column(String(20), nullable=False, index=True)
+    motivo = Column(Text, nullable=True)
+    tentativas = Column(Integer, nullable=False, default=0)
+    # Situação da nota no Bimer depois da guia
+    cancelada = Column(Boolean, nullable=False, default=False)
+    cancelada_em = Column(DateTime, nullable=True)
+    devolvida = Column(Boolean, nullable=False, default=False)
+    devolucao_em = Column(DateTime, nullable=True)
+    valor_devolvido = Column(Numeric(15, 2), nullable=True)
+    lotes_devolucao = Column(String(255), nullable=True)
+    emitida_em = Column(DateTime, nullable=True)
+    criado_em = Column(DateTime, default=datetime.now, index=True)
+    atualizado_em = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
+class BimerTitulo(Base):
+    """Título a pagar lançado no Bimer para uma guia (um por guia)."""
+    __tablename__ = "bimer_titulos"
+
+    id = Column(Integer, primary_key=True)
+    guia_id = Column(Integer, unique=True, nullable=False, index=True)
+    numero = Column(String(20), nullable=False, index=True)
+    id_apagar = Column(String(20), nullable=True)
+    situacao = Column(String(20), nullable=False)      # lancado | erro
+    mensagem = Column(Text, nullable=True)
+    valor_baixado = Column(Numeric(15, 2), nullable=True)
+    baixado_em = Column(DateTime, nullable=True)
+    excluido_no_bimer = Column(Boolean, nullable=False, default=False)
+    tentativas = Column(Integer, nullable=False, default=0)
+    criado_em = Column(DateTime, default=datetime.now)
+    atualizado_em = Column(DateTime, default=datetime.now, onupdate=datetime.now)
+
+
 def get_db():
     db = SessionLocal()
     try:

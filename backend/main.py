@@ -47,6 +47,7 @@ load_dotenv(Path(__file__).parent.parent / ".env")
 from database import get_db, init_db
 from auth import router as auth_router, autorizar, criar_admin_inicial, exige_acesso
 from backup_router import router as backup_router
+from bimer_router import router as bimer_router
 from empresa_router import router as empresa_router
 from models import FormularioManual, ResultadoGuias
 from nfe_parser import parse_nfe_xml
@@ -95,11 +96,37 @@ async def _agendador_reconsulta():
         await asyncio.sleep(minutos * 60)
 
 
+async def _agendador_bimer():
+    """
+    Integração com o Bimer: lê as NF-e, emite as guias e lança os títulos (ver bimer_integracao).
+    Intervalo em BIMER_INTERVALO_MIN (padrão 10; 0 desliga). O que fazer é configurado na tela.
+    """
+    from database import SessionLocal
+    from bimer_router import rodar_ciclo
+
+    minutos = float(os.getenv("BIMER_INTERVALO_MIN", "10") or 0)
+    if minutos <= 0:
+        return
+    await asyncio.sleep(90)
+    while True:
+        db = SessionLocal()
+        try:
+            resumo = await rodar_ciclo(db)
+            if any(k in resumo for k in ("erros",)) or (resumo.get("importacao") or {}).get("novas")                     or any((resumo.get(k) or {}).get(c) for k, c in (("fila", "emitidas"), ("titulos", "lancados"))):
+                print(f"[bimer] {resumo}", flush=True)
+        except Exception:
+            logger.exception("Erro no ciclo do Bimer")
+        finally:
+            db.close()
+        await asyncio.sleep(minutos * 60)
+
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
     criar_admin_inicial()
-    tarefas = [asyncio.create_task(_agendador_backup()), asyncio.create_task(_agendador_reconsulta())]
+    tarefas = [asyncio.create_task(_agendador_backup()), asyncio.create_task(_agendador_reconsulta()),
+               asyncio.create_task(_agendador_bimer())]
     yield
     for t in tarefas:
         t.cancel()
@@ -138,6 +165,7 @@ async def controle_de_acesso(request: Request, call_next):
 
 app.include_router(auth_router)
 app.include_router(backup_router)
+app.include_router(bimer_router)
 app.include_router(empresa_router)
 
 _frontend = Path(__file__).parent.parent / "frontend"
@@ -160,6 +188,8 @@ async def status():
         "ambiente_dua_es": "producao" if os.getenv("DUA_ES_AMBIENTE", "1") == "1" else "homologacao",
         "ambiente_dare_sp": "producao" if (os.getenv("SP_DARE_AMBIENTE") or os.getenv("GNRE_AMBIENTE", "2")) == "1" else "homologacao",
         "dare_sp_api_configurada": __import__("dare_sp_api").configurada(),
+        "bimer_sql_configurado": __import__("bimer_sql").configurado(),
+        "bimer_api_configurada": __import__("bimer_api").configurada(),
         "certificado_global_configurado": bool(os.getenv("CERT_PATH") and os.getenv("KEY_PATH")),
     }
 
@@ -266,7 +296,28 @@ async def listar_guias(
         q = q.filter(Guia.status == status)
     total = q.count()
     itens = q.order_by(Guia.id.desc()).offset(offset).limit(min(limite, 500)).all()
-    return {"total": total, "contagem": contagem, "itens": [para_item(g) for g in itens]}
+    return {"total": total, "contagem": contagem, "itens": _com_bimer(db, [para_item(g) for g in itens])}
+
+
+def _com_bimer(db: Session, itens: list[dict]) -> list[dict]:
+    """Junta à guia o título lançado no Bimer e a situação da nota (cancelada/devolvida)."""
+    from database import BimerNota, BimerTitulo
+    from bimer_router import titulo_out
+
+    if not itens:
+        return itens
+    titulos = {t.guia_id: t for t in db.query(BimerTitulo).filter(BimerTitulo.guia_id.in_([i["id"] for i in itens])).all()}
+    chaves = [i["chave_nfe"] for i in itens if i.get("chave_nfe")]
+    notas = {n.chave_nfe: n for n in db.query(BimerNota).filter(BimerNota.chave_nfe.in_(chaves)).all()} if chaves else {}
+    for i in itens:
+        i["titulo_bimer"] = titulo_out(titulos.get(i["id"]))
+        n = notas.get(i.get("chave_nfe"))
+        i["nota_bimer"] = {
+            "cancelada": n.cancelada, "devolvida": n.devolvida,
+            "valor_devolvido": float(n.valor_devolvido) if n.valor_devolvido is not None else None,
+            "devolucao_em": n.devolucao_em.strftime("%d/%m/%Y") if n.devolucao_em else None,
+        } if n else None
+    return itens
 
 
 @app.get("/api/guias/{guia_id}")
