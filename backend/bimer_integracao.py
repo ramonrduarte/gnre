@@ -224,7 +224,13 @@ async def emitir_nota(db: Session, nota: BimerNota) -> BimerNota:
         db.commit()
         return nota
     ok = [g for g in resultado.guias if g.status in ("gerada", "processando")]
-    if ok:
+    falhas = [g for g in resultado.guias if g.status not in ("gerada", "processando")]
+    if ok and falhas:
+        # parte saiu (ex.: DIFAL) e parte não (ex.: FCP recusado): emitir de novo gera só o que faltou
+        nota.situacao = "erro"
+        nota.motivo = ("Guia parcial — falta emitir: " + " | ".join(
+            f"{g.receita_codigo or g.tipo}: {g.mensagem or g.status}" for g in falhas))[:1000]
+    elif ok:
         nota.situacao = "emitida"
         nota.emitida_em = datetime.now()
         nota.motivo = "guia já existia" if resultado.ja_emitida else None
@@ -303,6 +309,28 @@ def vincular_guias_avulsas(db: Session) -> dict:
             novas += 1
     db.commit()
     return {"vinculadas": novas}
+
+
+def reabrir_parciais(db: Session) -> dict:
+    """
+    Nota marcada como emitida em que uma das guias GNRE não saiu (ex.: FCP recusado pelo portal com
+    HTTP 429) e não há outra guia ativa da mesma receita: volta para "erro" para emitir só o que faltou.
+    """
+    notas = (db.query(BimerNota).filter(BimerNota.situacao == "emitida", BimerNota.cancelada.is_(False),
+                                        BimerNota.criado_em >= datetime.now() - timedelta(days=30)).all())
+    reabertas = 0
+    for n in notas:
+        guias = db.query(Guia).filter(Guia.chave_nfe == n.chave_nfe, Guia.ambiente == "1", Guia.tipo == "GNRE").all()
+        ativas = {g.receita_codigo for g in guias if g.status in ("gerada", "processando")}
+        falhou = [g for g in guias if g.status in ("erro", "pendente_webservice") and g.receita_codigo not in ativas
+                  and "WebService GNRE" in (g.mensagem or "")]
+        if ativas and falhou:
+            n.situacao = "erro"
+            n.motivo = ("Guia parcial — falta emitir: " + " | ".join(
+                f"{g.receita_codigo}: {(g.mensagem or g.status).splitlines()[0]}" for g in falhou))[:1000]
+            reabertas += 1
+    db.commit()
+    return {"reabertas": reabertas}
 
 
 def atualizar_situacao(db: Session) -> dict:
@@ -501,6 +529,7 @@ async def ciclo(db: Session) -> dict:
         await etapa("importacao", lambda: asyncio.to_thread(importar, db, conf))
         await etapa("fila", lambda: processar_fila(db, conf))
     await etapa("vinculo", lambda: asyncio.to_thread(vincular_guias_avulsas, db))
+    await etapa("parciais", lambda: asyncio.to_thread(reabrir_parciais, db))
     await etapa("situacao", lambda: asyncio.to_thread(atualizar_situacao, db))
     await etapa("valores", lambda: asyncio.to_thread(acertar_valor_gnre, db))
     if conf["titulos"] == "automatico" and conf["pessoa_id"] and bimer_api.configurada():

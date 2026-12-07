@@ -21,6 +21,11 @@ from datetime import date, datetime
 from decimal import Decimal
 from lxml import etree
 import requests
+import threading
+
+_ws_lock = threading.Lock()     # um POST por vez ao portal GNRE
+_ws_ultimo = [0.0]              # monotonic do último POST
+_WS_INTERVALO = 3.0             # segundos mínimos entre POSTs
 
 from models import NFeDados, GuiaGerada
 
@@ -450,7 +455,22 @@ def _post_soap(url: str, soap_bytes: bytes, cert: tuple[str, str] | None, soap_a
 
     logger.info("GNRE WS POST %s cert=%s", url, bool(cert))
     try:
-        resp = requests.post(url, **kwargs)
+        # O portal recusa com HTTP 429 envios em sequência rápida (ex.: DIFAL e FCP da mesma nota
+        # ao mesmo tempo): um POST por vez, com intervalo mínimo, e novas tentativas no 429.
+        for tentativa in range(4):
+            with _ws_lock:
+                espera = _WS_INTERVALO - (time.monotonic() - _ws_ultimo[0])
+                if espera > 0:
+                    time.sleep(espera)
+                try:
+                    resp = requests.post(url, **kwargs)
+                finally:
+                    _ws_ultimo[0] = time.monotonic()
+            if resp.status_code != 429 or tentativa == 3:
+                break
+            pausa = 20 * (tentativa + 1)
+            logger.warning("GNRE WS HTTP 429 em %s: nova tentativa em %ds", url, pausa)
+            time.sleep(pausa)
         resp.raise_for_status()
         return resp.text
     except requests.exceptions.SSLError as exc:
@@ -749,7 +769,7 @@ def gerar_gnre(
                 valor=valor,
                 data_vencimento=data_pag.strftime("%d/%m/%Y"),
                 gnre_xml=xml_str,
-                status="pendente_webservice",
+                status="erro",  # não foi aceita pelo portal: pode ser emitida de novo
                 mensagem=str(exc),
             )
 

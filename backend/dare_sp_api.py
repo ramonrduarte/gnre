@@ -115,11 +115,19 @@ def _emitir_um(dados: NFeDados, receita: dict, descricao: str, valor: Decimal, d
     corpo = _montar(dados, receita, valor, data_pag)
     guia = dict(tipo="DARE-SP", uf="SP", receita_codigo=receita["codigo"], receita_descricao=descricao,
                 valor=valor, data_vencimento=data_pag.strftime("%d/%m/%Y"))
-    try:
-        r = requests.post(f"{base}/dare-unitario/emitir", json=corpo, timeout=60, verify=_verify(),
-                          headers={"api-key": _chave(), "Accept": "application/json"})
-    except requests.RequestException as exc:
-        return GuiaGerada(**guia, status="erro", mensagem=f"Sem conexão com a API DARE-SP: {exc}")
+    import time
+    for tentativa in range(3):
+        try:
+            r = requests.post(f"{base}/dare-unitario/emitir", json=corpo, timeout=60, verify=_verify(),
+                              headers={"api-key": _chave(), "Accept": "application/json"})
+            break
+        except requests.ConnectionError as exc:
+            # a API da SEFAZ-SP às vezes fecha a conexão sem responder: tenta de novo em instantes
+            if tentativa == 2:
+                return GuiaGerada(**guia, status="erro", mensagem=f"Sem conexão com a API DARE-SP: {exc}")
+            time.sleep(5 * (tentativa + 1))
+        except requests.RequestException as exc:
+            return GuiaGerada(**guia, status="erro", mensagem=f"Sem conexão com a API DARE-SP: {exc}")
     if r.status_code != 200:
         return GuiaGerada(**guia, status="erro", mensagem=f"API DARE-SP HTTP {r.status_code}: {r.text[:300]}")
     try:

@@ -92,8 +92,10 @@ def _gerar_gnres(
     fecp_val: Decimal,
     data_pag: date,
     cert_paths: tuple | None,
+    ja_tem: frozenset[str] = frozenset(),
 ) -> list[GuiaGerada]:
     """
+    ja_tem: receitas da nota que já têm guia ativa (reemissão só do que faltou, ex.: FCP recusado).
     Gera as guias GNRE da UF usando as regras do GnreConfigUF:
       - exigeValorFecp=S na receita DIFAL → FCP vai no mesmo guia (valor tipo 12)
       - senão, FCP em guia separada na receita 100129, se a UF tiver essa receita
@@ -119,7 +121,7 @@ def _gerar_gnres(
 
     # UFs que habilitam "Múltiplas Receitas" (tipoGnre 2) nas duas receitas (ex.: AL, PE):
     # DIFAL e FCP saem numa guia só, com dois itens.
-    if (fecp_val > Decimal("0") and difal_val > Decimal("0") and not fecp_mesmo_guia
+    if (fecp_val > Decimal("0") and difal_val > Decimal("0") and not fecp_mesmo_guia and not ja_tem
             and cfg_difal is not None and "2" in (cfg_difal.get("tipos_gnre") or [])):
         cfg_fcp_unica = obter_config(uf_dest, _RECEITA_FCP, cert)
         if cfg_fcp_unica and cfg_fcp_unica.get("existe") and "2" in (cfg_fcp_unica.get("tipos_gnre") or []):
@@ -136,7 +138,7 @@ def _gerar_gnres(
 
     # Cada guia espera ≥30s pelo resultado no portal: DIFAL e FCP rodam em paralelo
     jobs: list = []
-    if difal_val > Decimal("0"):
+    if difal_val > Decimal("0") and _RECEITA_DIFAL not in ja_tem:
         jobs.append(partial(
             gerar_gnre,
             dados,
@@ -150,7 +152,7 @@ def _gerar_gnres(
             cfg=cfg_difal,
         ))
 
-    if fecp_val > Decimal("0") and not fecp_mesmo_guia:
+    if fecp_val > Decimal("0") and not fecp_mesmo_guia and _RECEITA_FCP not in ja_tem:
         if cfg_difal is not None:
             cfg_fcp = obter_config(uf_dest, _RECEITA_FCP, cert)
             tem_fcp = cfg_fcp is None or cfg_fcp["existe"]
@@ -217,9 +219,19 @@ async def gerar_guias_completo(dados: NFeDados, db: Session | None = None) -> Re
             ja_emitida=ja_emitida,
         )
 
-    # NF-e já com guia gerada/aguardando e não vencida → devolve a existente (evita pagar em dobro)
+    # NF-e já com guia gerada/aguardando e não vencida → devolve a existente (evita pagar em dobro).
+    # GNRE com uma receita faltando (ex.: FCP recusado pelo portal) → emite só a que falta.
+    ja_tem: frozenset[str] = frozenset()
     if db is not None and not dados.reemitir:
         existentes = guias_ativas_da_nfe(db, dados.chave_nfe)
+        if existentes and uf_usa_gnre(uf_dest) and all(g.tipo == "GNRE" for g in existentes):
+            ja_tem = frozenset(g.receita_codigo for g in existentes if g.receita_codigo)
+            if any(g.receita_codigo == _RECEITA_DIFAL and "FCP" in (g.receita_descricao or "") for g in existentes):
+                ja_tem |= {_RECEITA_FCP}  # FCP já está na guia do DIFAL
+            falta = ((difal_val > Decimal("0") and _RECEITA_DIFAL not in ja_tem)
+                     or (fecp_val > Decimal("0") and _RECEITA_FCP not in ja_tem))
+            if falta:
+                existentes = []
         if existentes:
             aviso = (f"Guia desta NF-e já emitida em {existentes[0].criado_em:%d/%m/%Y %H:%M}. "
                      "Nada foi emitido de novo (use reemitir=true para emitir outra).")
@@ -232,7 +244,7 @@ async def gerar_guias_completo(dados: NFeDados, db: Session | None = None) -> Re
     guias: list[GuiaGerada] = []
 
     if uf_usa_gnre(uf_dest):
-        guias = await asyncio.to_thread(_gerar_gnres, dados, uf_dest, difal_val, fecp_val, data_pag, cert_paths)
+        guias = await asyncio.to_thread(_gerar_gnres, dados, uf_dest, difal_val, fecp_val, data_pag, cert_paths, ja_tem)
         portal_url = _PORTAL_GNRE
     elif uf_dest == "ES":
         # ES usa DUA-e via WebService próprio (não GNRE nacional)
