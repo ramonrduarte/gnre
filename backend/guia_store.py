@@ -160,10 +160,16 @@ def limpar_substituidas(db: Session, chave_nfe: str | None = None) -> int:
     if chave_nfe:
         q = q.filter(Guia.chave_nfe == chave_nfe)
     guias = q.all()
-    ok = {(g.chave_nfe, g.ambiente, g.tipo, g.receita_codigo) for g in guias if g.status in _STATUS_ATIVOS}
+    chave = lambda g: (g.chave_nfe, g.ambiente, g.tipo, g.receita_codigo)  # noqa: E731
+    ok = {chave(g) for g in guias if g.status in _STATUS_ATIVOS}
+    # sem guia ativa, fica só a tentativa com falha mais recente de cada receita (não repete linhas)
+    ultima_falha: dict = {}
+    for g in guias:
+        if g.status in ("erro", "pendente_webservice") and (chave(g) not in ultima_falha or g.id > ultima_falha[chave(g)]):
+            ultima_falha[chave(g)] = g.id
     removidas = 0
     for g in guias:
-        if g.status in ("erro", "pendente_webservice") and (g.chave_nfe, g.ambiente, g.tipo, g.receita_codigo) in ok:
+        if g.status in ("erro", "pendente_webservice") and (chave(g) in ok or g.id != ultima_falha[chave(g)]):
             db.delete(g)
             removidas += 1
     return removidas
