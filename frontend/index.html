@@ -253,6 +253,9 @@
   .guias-table tbody tr { cursor: pointer; transition: background .12s; }
   .guias-table tbody tr:hover td { background: #f7f9fd; }
   .guias-table tbody tr:last-child td { border-bottom: 0; }
+  /* DIFAL e FCP da mesma NF-e: uma linha tracejada entre as receitas, data/NF/destinatário em comum */
+  .guias-table tbody tr.gs-grupo-ini td:not([rowspan]) { border-bottom: 1px dashed var(--line-2); }
+  .guias-table tbody td[rowspan] { vertical-align: top; }
   #tab-bimer .gs-acoes { flex-direction: column; align-items: flex-end; gap: .3rem; }
   #tab-bimer .guias-table tbody tr { cursor: default; }
   #tab-bimer .bm-guias { min-width: 170px; max-width: 260px; }
@@ -1592,12 +1595,25 @@ function renderGuias() {
       ${filtrando ? 'Ajuste a busca ou limpe os filtros.' : 'As guias aparecem aqui assim que forem emitidas pela tela ou pela API.'}
     </td></tr>`;
   } else {
-    body.innerHTML = _gsItens.map((g, i) => `
-      <tr onclick="abrirDrawer(${i})">
-        <td style="white-space:nowrap">${esc((g.criado_em || '').slice(0, 10))}<span class="gs-sub">${esc((g.criado_em || '').slice(11))}</span></td>
-        <td class="gs-nf">${g.n_nf ? 'NF ' + esc(g.n_nf) : '—'}${g.serie ? `<span class="gs-sub">série ${esc(g.serie)}</span>` : ''}</td>
-        <td><span class="uf-tag">${esc(g.uf)}</span></td>
-        <td>${esc(g.destinatario || '')}<span class="gs-sub">${esc(g.doc_dest || '')}</span></td>
+    // guias da mesma NF-e (DIFAL e FCP) ficam juntas: data, NF, UF e destinatário numa célula só
+    const grupos = new Map();
+    _gsItens.forEach((g, i) => {
+      const k = g.chave_nfe ? `${g.chave_nfe}|${g.uf}` : `id${g.id}`;
+      if (!grupos.has(k)) grupos.set(k, []);
+      grupos.get(k).push(i);
+    });
+    const linhas = [];
+    for (const idxs of grupos.values()) {
+      idxs.sort((a, b) => (_gsItens[a].receita_codigo === '100129') - (_gsItens[b].receita_codigo === '100129'));
+      idxs.forEach((i, pos) => linhas.push({ i, pos, n: idxs.length,
+        total: idxs.reduce((t, j) => t + (Number(_gsItens[j].valor) || 0), 0) }));
+    }
+    body.innerHTML = linhas.map(({ i, pos, n, total }) => { const g = _gsItens[i]; return `
+      <tr onclick="abrirDrawer(${i})" class="${n > 1 ? (pos === 0 ? 'gs-grupo-ini' : 'gs-grupo-cont') : ''}">
+        ${pos === 0 ? `<td rowspan="${n}" style="white-space:nowrap">${esc((g.criado_em || '').slice(0, 10))}<span class="gs-sub">${esc((g.criado_em || '').slice(11))}</span></td>
+        <td rowspan="${n}" class="gs-nf">${g.n_nf ? 'NF ' + esc(g.n_nf) : '—'}${g.serie ? `<span class="gs-sub">série ${esc(g.serie)}</span>` : ''}${n > 1 && total ? `<span class="gs-sub">Total da nota ${fmt(total)}</span>` : ''}</td>
+        <td rowspan="${n}"><span class="uf-tag">${esc(g.uf)}</span></td>
+        <td rowspan="${n}">${esc(g.destinatario || '')}<span class="gs-sub">${esc(g.doc_dest || '')}</span></td>` : ''}
         <td style="white-space:nowrap">${g.receita_codigo === '100129' ? 'FCP' : 'DIFAL'}<span class="gs-sub">${esc(g.tipo)} ${esc(g.receita_codigo || '')}</span></td>
         <td class="num">${fmt(g.valor)}</td>
         <td style="white-space:nowrap">${esc(g.data_vencimento || '')}</td>
@@ -1610,7 +1626,7 @@ function renderGuias() {
             ? `<button class="btn btn-primary btn-sm" title="Emite só a guia que falta desta NF-e" onclick="emitirFaltante(${i}, this)">${ic('refresh', 'ic-sm')}Emitir de novo</button>` : ''}
           ${g.status === 'processando' && g.numero_recibo ? `<button class="btn btn-secondary btn-sm" title="Consultar a UF de novo" onclick="atualizarGuia(${i}, this)">${ic('refresh', 'ic-sm')}Atualizar</button>` : ''}
         </div></td>
-      </tr>`).join('');
+      </tr>`; }).join('');
   }
   document.getElementById('gs-foot').innerHTML = _gsTotal
     ? `<span>Mostrando ${_gsItens.length} de ${_gsTotal} guia(s)</span>
