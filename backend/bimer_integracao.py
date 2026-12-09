@@ -313,8 +313,9 @@ def vincular_guias_avulsas(db: Session) -> dict:
 
 def reabrir_parciais(db: Session) -> dict:
     """
-    Nota marcada como emitida em que uma das guias GNRE não saiu (ex.: FCP recusado pelo portal com
-    HTTP 429) e não há outra guia ativa da mesma receita: volta para "erro" para emitir só o que faltou.
+    Nota marcada como emitida em que uma guia GNRE não saiu (recusada no envio, ex.: HTTP 429, ou na
+    consulta do lote, ex.: código 404) e não há outra guia ativa da mesma receita: volta para "erro",
+    para o botão "Emitir de novo" emitir só o que faltou.
     """
     notas = (db.query(BimerNota).filter(BimerNota.situacao == "emitida", BimerNota.cancelada.is_(False),
                                         BimerNota.criado_em >= datetime.now() - timedelta(days=30)).all())
@@ -324,11 +325,11 @@ def reabrir_parciais(db: Session) -> dict:
     for n in notas:
         guias = db.query(Guia).filter(Guia.chave_nfe == n.chave_nfe, Guia.ambiente == "1", Guia.tipo == "GNRE").all()
         ativas = {g.receita_codigo for g in guias if g.status in ("gerada", "processando")}
-        falhou = [g for g in guias if g.status in ("erro", "pendente_webservice") and g.receita_codigo not in ativas
-                  and "WebService GNRE" in (g.mensagem or "")]
-        if ativas and falhou:
+        # inclui a recusa que só chega na consulta do lote (ex.: "Código 404: Erro no processamento do lote")
+        falhou = [g for g in guias if g.status in ("erro", "pendente_webservice") and g.receita_codigo not in ativas]
+        if falhou:
             n.situacao = "erro"
-            n.motivo = ("Guia parcial — falta emitir: " + " | ".join(
+            n.motivo = (("Guia parcial — falta emitir: " if ativas else "Guia não saiu: ") + " | ".join(
                 f"{g.receita_codigo}: {(g.mensagem or g.status).splitlines()[0]}" for g in falhou))[:1000]
             reabertas += 1
     db.commit()
