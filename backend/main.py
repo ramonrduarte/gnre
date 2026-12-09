@@ -289,10 +289,21 @@ async def listar_guias(
         q = q.filter(Guia.criado_em <= datetime.combine(ate, time.max))
     # Contagem por status com os demais filtros aplicados (atalhos de filtro na tela)
     from sqlalchemy import func
+    # guia com o título baixado no Bimer é "paga": não conta como gerada (a pagar) nem como vencida
+    from database import BimerTitulo
+    pagas = db.query(BimerTitulo.guia_id).filter(BimerTitulo.baixado_em.isnot(None),
+                                                 BimerTitulo.excluido_no_bimer.is_(False))
     contagem = dict(q.with_entities(Guia.status, func.count()).group_by(Guia.status).all())
-    contagem["vencida"] = q.filter(Guia.status == "gerada", Guia.vencimento < date.today()).count()
+    contagem["paga"] = q.filter(Guia.status == "gerada", Guia.id.in_(pagas)).count()
+    if contagem.get("gerada"):
+        contagem["gerada"] -= contagem["paga"]
+    contagem["vencida"] = q.filter(Guia.status == "gerada", Guia.vencimento < date.today(), ~Guia.id.in_(pagas)).count()
     if status == "vencida":
-        q = q.filter(Guia.status == "gerada", Guia.vencimento < date.today())
+        q = q.filter(Guia.status == "gerada", Guia.vencimento < date.today(), ~Guia.id.in_(pagas))
+    elif status == "paga":
+        q = q.filter(Guia.status == "gerada", Guia.id.in_(pagas))
+    elif status == "gerada":
+        q = q.filter(Guia.status == "gerada", ~Guia.id.in_(pagas))
     elif status:
         q = q.filter(Guia.status == status)
     total = q.count()
@@ -312,6 +323,10 @@ def _com_bimer(db: Session, itens: list[dict]) -> list[dict]:
     notas = {n.chave_nfe: n for n in db.query(BimerNota).filter(BimerNota.chave_nfe.in_(chaves)).all()} if chaves else {}
     for i in itens:
         i["titulo_bimer"] = titulo_out(titulos.get(i["id"]))
+        tb = i["titulo_bimer"]
+        i["paga"] = bool(tb and tb["pago"] and not tb["excluido_no_bimer"])
+        if i["paga"]:
+            i["vencida"] = False  # paga no Bimer: não está vencida
         n = notas.get(i.get("chave_nfe"))
         i["nota_bimer"] = {
             "id": n.id, "situacao": n.situacao,

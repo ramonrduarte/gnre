@@ -1526,6 +1526,7 @@ function notaCancelada(g) { return !!(g.nota_bimer && g.nota_bimer.cancelada); }
 function badgeGuia(g) {
   // NF-e cancelada no Bimer: a guia fica indisponível (sem imprimir/copiar) — não deve ser paga
   if (notaCancelada(g)) return '<span class="guide-badge badge-erro" title="A NF-e foi cancelada no Bimer">Indisponível — NF cancelada, não pagar</span>';
+  if (g.paga) return `<span class="guide-badge badge-gerada">Paga${g.titulo_bimer && g.titulo_bimer.baixado_em ? ' em ' + esc(g.titulo_bimer.baixado_em) : ''}</span>`;
   if (g.vencida) return '<span class="guide-badge badge-vencida">Vencida</span>';
   const [cls, label] = _STATUS_LABEL[g.status] || ['', g.status];
   return `<span class="guide-badge ${cls}">${esc(label)}</span>`;
@@ -1534,7 +1535,8 @@ function badgeGuia(g) {
 let _gsContagem = {};
 const _CHIPS = [
   ['', 'Todas', null],
-  ['gerada', 'Geradas', 'var(--ok)'],
+  ['gerada', 'A pagar', 'var(--ok)'],
+  ['paga', 'Pagas', 'var(--ok)'],
   ['processando', 'Aguardando UF', 'var(--warn)'],
   ['vencida', 'Vencidas', 'var(--late)'],
   ['pendente_webservice', 'Pendentes', 'var(--warn)'],
@@ -1617,7 +1619,7 @@ function renderGuias() {
         <td style="white-space:nowrap">${g.receita_codigo === '100129' ? 'FCP' : 'DIFAL'}<span class="gs-sub">${esc(g.tipo)} ${esc(g.receita_codigo || '')}</span></td>
         <td class="num">${fmt(g.valor)}</td>
         <td style="white-space:nowrap">${esc(g.data_vencimento || '')}</td>
-        <td>${badgeGuia(g)}${alertaNotaBimer(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}${tituloHtml(g.titulo_bimer)}</td>
+        <td>${badgeGuia(g)}${alertaNotaBimer(g)}${g.status === 'erro' && g.mensagem ? `<span class="gs-msg" title="${esc(g.mensagem)}">${esc(g.mensagem)}</span>` : ''}${tituloHtml(g.titulo_bimer, true)}</td>
         <td onclick="event.stopPropagation()"><div class="gs-acoes">
           ${podeImprimir(g) ? `<button class="btn btn-primary btn-sm" onclick="imprimirGuia(${i}, this)">${ic('printer', 'ic-sm')}Imprimir</button>` : ''}
           ${g.linha_digitavel && !notaCancelada(g) ? `<button class="btn btn-secondary btn-sm btn-icon" title="Copiar linha digitável" onclick="copyText('${esc(g.linha_digitavel)}')">${ic('copy', 'ic-sm')}</button>`
@@ -2004,10 +2006,11 @@ function bimerFiltrar(situacao, alerta) {
   carregarBimer();
 }
 
-function tituloHtml(t) {
+function tituloHtml(t, semPago = false) {
   if (!t) return '';
   if (t.situacao === 'erro') return `<span class="gs-msg" title="${esc(t.mensagem || '')}">Título com erro: ${esc(t.mensagem || '')}</span>`;
-  const pago = t.pago ? ` · <strong style="color:var(--ok)">pago ${esc(t.baixado_em)}</strong>` : '';
+  // na lista de guias a baixa já aparece no status ("Paga em ..."); na aba do Bimer fica aqui
+  const pago = t.pago && !semPago ? ` · <strong style="color:var(--ok)">pago ${esc(t.baixado_em)}</strong>` : '';
   return `<span class="gs-sub">Título ${esc(t.numero)}${t.excluido_no_bimer ? ' (excluído no Bimer)' : ''}${pago}</span>`;
 }
 
