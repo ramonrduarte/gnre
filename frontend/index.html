@@ -685,7 +685,7 @@
         <table class="guias-table">
           <thead>
             <tr>
-              <th>Autorizada em</th><th>NF-e</th><th>UF</th><th>Destinatário</th><th class="num">DIFAL + FCP</th>
+              <th>Autorizada em</th><th>NF-e</th><th>UF</th><th>Destinatário</th><th class="num">DIFAL (ICMS destino)</th>
               <th>Situação</th><th>Guias e título</th><th style="text-align:right">Ações</th>
             </tr>
           </thead>
@@ -2036,7 +2036,7 @@ function renderBimer() {
         <td class="gs-nf">NF ${esc(n.n_nf || '')}${n.serie ? `<span class="gs-sub">série ${esc(n.serie)}</span>` : ''}</td>
         <td><span class="uf-tag">${esc(n.uf_dest || '')}</span></td>
         <td>${esc(n.destinatario || '')}</td>
-        <td class="num">${fmt(n.valor_difal + n.valor_fcp)}<span class="gs-sub">${n.valor_fcp ? 'FCP ' + fmt(n.valor_fcp) : ''}</span></td>
+        <td class="num">${fmt(n.valor_difal)}${n.valor_fcp ? `<span class="gs-sub">+ FCP ${fmt(n.valor_fcp)}</span><span class="gs-sub">= total ${fmt(n.valor_difal + n.valor_fcp)}</span>` : ''}</td>
         <td><span class="guide-badge ${cls}">${esc(label)}</span> ${alertas}${n.motivo ? `<span class="gs-msg" title="${esc(n.motivo)}">${esc(n.motivo)}</span>` : ''}</td>
         <td class="bm-guias" style="font-size:.82rem">${guias || '—'}</td>
         <td><div class="gs-acoes">
@@ -2061,7 +2061,7 @@ function verGuiasDaNota(chave) {
 
 async function bimerEmitir(i, btn) {
   const n = _bmItens[i];
-  if (!confirm(`Emitir a guia DIFAL da NF ${n.n_nf} (${n.uf_dest}) de ${fmt(n.valor_difal + n.valor_fcp)}? É uma guia real.`)) return;
+  if (!confirm(`Emitir a guia da NF ${n.n_nf} (${n.uf_dest}): DIFAL ${fmt(n.valor_difal)}${n.valor_fcp ? ` + FCP ${fmt(n.valor_fcp)} = ${fmt(n.valor_difal + n.valor_fcp)}` : ''}? É uma guia real.`)) return;
   setLoading(btn, true, 'Emitindo…');
   try {
     const res = await fetch(`/api/bimer/notas/${n.id}/emitir`, { method: 'POST' });
