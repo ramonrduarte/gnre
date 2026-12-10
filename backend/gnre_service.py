@@ -674,7 +674,17 @@ def _call_webservice(gnre_xml: str, cert: tuple[str, str] | None) -> dict:
     for tentativa in range(6):
         if tentativa:
             time.sleep(10)
-        resp_result = _post_soap(_WS_RESULT, soap_consul, cert, soap_action=_SOAP_ACTION_RESULT)
+        try:
+            resp_result = _post_soap(_WS_RESULT, soap_consul, cert, soap_action=_SOAP_ACTION_RESULT)
+        except RuntimeError as exc:
+            # O lote já foi aceito: não perder o recibo. Fica "processando" e a reconsulta automática termina.
+            logger.warning("GNRE consulta do recibo %s falhou: %s", numero_recibo, exc)
+            return {
+                "status": "processando",
+                "mensagem": (f"Lote enviado (recibo={numero_recibo}), mas a consulta do resultado falhou "
+                             f"({str(exc)[:120]}). O sistema consulta de novo sozinho."),
+                "numero_recibo": numero_recibo,
+            }
         result = _parse_resultado(resp_result)
         result["numero_recibo"] = numero_recibo
         if result.get("status") != "processando":
